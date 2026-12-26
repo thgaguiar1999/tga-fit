@@ -2452,6 +2452,60 @@ function openExportProgress(){
 let prefs={theme:"auto",gender:""}; try{prefs={...prefs,...JSON.parse(localStorage.getItem("tga-prefs")||"{}")}}catch(e){}
 function applyTheme(){document.documentElement.dataset.theme=prefs.theme}
 function savePrefs(){try{localStorage.setItem("tga-prefs",JSON.stringify(prefs))}catch(e){} applyTheme()}
+// ===== Chave pessoal para o Muse da pessoa =====
+async function sha256Hex(text){
+ const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+ return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function newApiKey(){
+ const bytes=new Uint8Array(32); crypto.getRandomValues(bytes);
+ const body=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+ return "tga_"+body;
+}
+async function openApiKeys(){
+ if(!sb||!user){showBanner("Entre com sua conta Google para gerar a chave.");return}
+ showModal("Chave para meu Muse",`<p class="small muted">Carregando suas chaves…</p>`);
+ const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
+  .eq("user_id",user.id).order("created_at",{ascending:false});
+ if(error){showModal("Chave para meu Muse",`<p class="small">Não consegui carregar: ${esc(error.message)}</p>`);return}
+ const fmt=d=>d?new Date(d).toLocaleDateString("pt-BR"):"nunca";
+ const rows=(data||[]).map(k=>`<div class="row" style="justify-content:space-between;align-items:center">
+   <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
+   ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
+ showModal("Chave para meu Muse",`
+  <details class="howto"><summary>Como funciona</summary><ol class="small">
+   <li>Gere uma chave aqui e copie — ela aparece uma única vez.</li>
+   <li>No seu Muse, peça para conectar o TGA Fit e cole a chave só na página segura.</li>
+   <li>Depois é só falar: “registra supino 40 kg” ou “como tá meu treino?”.</li>
+   <li>A chave só acessa o seu treino. Revogue quando quiser e ela para na hora.</li></ol></details>
+  <label class="field-label">Nome da chave</label>
+  <div class="row"><input id="apiKeyName" maxlength="80" value="Meu Muse" aria-label="Nome da chave">
+  <button class="primary" id="genApiKey" type="button">Gerar chave</button></div>
+  <div id="newApiKeyBox"></div>
+  <label class="field-label">Suas chaves</label>
+  ${rows||'<p class="small muted">Nenhuma chave ainda.</p>'}`);
+ $("#genApiKey").addEventListener("click",async e=>{
+  const btn=e.currentTarget; if(btn.disabled)return; btn.disabled=true;
+  try{
+   const key=newApiKey(); const hash=await sha256Hex(key);
+   const name=($("#apiKeyName").value||"Meu Muse").trim().slice(0,80)||"Meu Muse";
+   const {error:err}=await sb.from("api_keys").insert({user_id:user.id,name,key_hash:hash,prefix:key.slice(0,12)});
+   if(err)throw err;
+   $("#newApiKeyBox").innerHTML=`<p class="small"><strong>Copie agora — não aparece de novo:</strong></p>
+    <div class="row"><input id="newApiKey" readonly value="${esc(key)}" aria-label="Sua chave">
+    <button class="primary" id="copyApiKey" type="button">Copiar</button></div>`;
+   $("#copyApiKey").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(key);showBanner("Chave copiada.",true)}catch(_){$("#newApiKey").select()}});
+   showBanner("Chave criada. Copie antes de fechar.",true);
+  }catch(err){showBanner("Não consegui gerar: "+esc(err.message||err));btn.disabled=false}
+ });
+ document.querySelectorAll("[data-revoke-key]").forEach(b=>b.addEventListener("click",async()=>{
+  if(!confirm("Revogar esta chave? O Muse que usa ela perde o acesso na hora."))return;
+  const {error:err}=await sb.from("api_keys").update({revoked_at:new Date().toISOString()})
+   .eq("id",b.dataset.revokeKey).eq("user_id",user.id);
+  if(err){showBanner("Não consegui revogar: "+esc(err.message));return}
+  showBanner("Chave revogada.",true); openApiKeys();
+ }));
+}
 function openSettings(){
  showModal("Ajustes",`
   <label class="field-label">Tema</label>
@@ -2462,10 +2516,13 @@ function openSettings(){
   <div class="row"><button class="primary" id="exportProgressSettings" type="button">Exportar progresso (PDF)</button>
   <button class="ghost" id="exportData" type="button">Exportar meu treino (JSON)</button>
   <button class="ghost" id="clearName" type="button">Apagar meu nome</button></div>
+  <label class="field-label">Integração</label>
+  <div class="row"><button class="ghost" id="apiKeysBtn" type="button">Chave para meu Muse</button></div>
   <p class="small muted">v3.0 · Designed by Thiago Gomes</p>`);
  document.querySelectorAll("[data-theme-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.theme=b.dataset.themePref;savePrefs();openSettings()}));
  document.querySelectorAll("[data-gender-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.gender=prefs.gender===b.dataset.genderPref?"":b.dataset.genderPref;savePrefs();openSettings()}));
  $("#exportProgressSettings").addEventListener("click",openExportProgress);
+ $("#apiKeysBtn").addEventListener("click",openApiKeys);
  $("#exportData").addEventListener("click",e=>{if(e.currentTarget.disabled)return;e.currentTarget.disabled=true;setTimeout(()=>e.currentTarget.disabled=false,1500);
   const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
