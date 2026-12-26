@@ -704,15 +704,15 @@ function onboardingHTML(){
  let body="";
  if(onboardingStep==="choose"){
   body=`<div class="onboard-grid">
-   <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Escanear PDF do treino</b><small>Envie a ficha e revise o que for reconhecido.</small></button>
+   <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Importar PDF com texto</b><small>Funciona em PDF com texto selecionável. Foto/scan sem texto não é reconhecido.</small></button>
    <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
   </div>
   ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}
   <details class="seed-discreet"><summary>Sou o Thiago, importar meu treino</summary><p>Opção pessoal para migrar o treino já existente.</p><button class="ghost" id="seedImport" type="button" ${sb&&!user?"disabled":""}>Importar meu treino</button></details>`;
  }else if(onboardingStep==="pdf"){
-  body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Escanear PDF</h2>
-  <p class="muted">O arquivo é lido no seu aparelho. PDFs com texto selecionável funcionam melhor; foto ou imagem sem texto não vira exercício inventado.</p>
+  body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
+  <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto pra ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
   <label class="upload-box"><input id="pdfInput" type="file" accept="application/pdf,.pdf" hidden><b>${pdfBusy?"Lendo PDF…":"Escolher PDF do treino"}</b><small>Toque para procurar nos arquivos</small></label>
   ${onboardingMessage?`<div class="notice">${onboardingMessage}</div>`:""}
   <div class="row"><button class="ghost" data-onboard="ai" type="button">Usar minha IA</button><button class="ghost" data-onboard="manual" type="button">Montar manualmente</button></div></div>`;
