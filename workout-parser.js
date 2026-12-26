@@ -37,9 +37,11 @@
     return null;
   }
   function extractSets(text) {
-    let m = text.match(/\b(\d{1,2})\s*(?:s[eé]ries?|sets?)\s*(?:de|x|por)?\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es?)?/i);
-    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
+    let m = text.match(/\b(\d{1,2})\s*(?:s[eé]ries?|sets?)\s*(?:de|x|por)?\s*(\d{1,3}(?:\s*(?:[-–—/]|\ba\b)\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es?)?/i);
+    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace(/a/i,"-")}`, match: m[0] };
     m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?|RM|m[aá]x(?:imo)?|falha)\b/i);
+    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
+    m = text.match(/\b(\d{1,2})\s+(\d{1,3}\s*[-–—]\s*\d{1,3})\b/) || text.match(/\s(\d{1,2})\s+(\d{1,3})\s+(?:\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*$/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
     m = text.match(/\b(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es)\b/i);
     if (m) return { value: m[1].replace(/\s+/g, "") + " reps", match: m[0] };
@@ -48,7 +50,7 @@
   function extractRest(text) {
     let m = text.match(/(?:descanso|intervalo|rest)\s*(?:de|:)?\s*(\d+(?:[.,]\d+)?\s*(?:s|seg(?:undos)?|min(?:utos)?)(?:\s*[-–—]\s*\d+(?:[.,]\d+)?\s*(?:s|seg|min)?)?)/i);
     if (m) return { value: clean(m[1]), match: m[0] };
-    m = text.match(/(?:^|[|;,])\s*(\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*(?=$|[|;,])/i);
+    m = text.match(/(?:^|[|;,\s])(\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*(?=$|[|;,])/i);
     if (m) return { value: clean(m[1]), match: m[1] };
     return null;
   }
@@ -81,7 +83,7 @@
         .replace(sets ? sets.match : "", " ")
         .replace(rest ? rest.match : "", " ")
         .replace(/\b(descanso|intervalo|s[eé]ries?|reps?|repeti[cç][oõ]es?)\b\s*:?/gi, " ")
-        .split(/\s+(?:[-–—:]|\bcom\b)\s+/i)[0];
+        .split(/\s+[-–—:]\s+/)[0];
     }
     name = clean(name)
       .replace(/^(exerc[ií]cio|nome)\s*:\s*/i, "")
@@ -110,7 +112,7 @@
     const withoutWatermark = raw.replace(/conte[uú]do licenciado para[^\n]*/gi, " ");
     const letters = (withoutWatermark.match(/[A-Za-zÀ-ÿ]/g) || []).length;
     const words = (withoutWatermark.match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
-    return { chars: raw.length, letters, words, meaningful: letters >= 180 && words >= 25 };
+    return { chars: raw.length, letters, words, meaningful: letters >= 60 && words >= 10 };
   }
   function parseWorkoutText(text) {
     const lines = String(text || "")
