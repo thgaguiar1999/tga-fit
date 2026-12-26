@@ -239,3 +239,174 @@ revoke all on function public.tga_log_set_h(text,text,numeric,text,text,date) fr
 grant execute on function public.tga_list_workout_h() to anon, authenticated;
 grant execute on function public.tga_recent_history_h(int) to anon, authenticated;
 grant execute on function public.tga_log_set_h(text,text,numeric,text,text,date) to anon, authenticated;
+
+-- login_pairings: pareamento app da tela principal (PWA iOS) <-> Safari logado.
+-- O PWA gera um segredo de espera (só o hash vem ao banco) e recebe um código
+-- curto; a pessoa aprova o código no navegador já logado com Google; a Edge
+-- Function tga-login-pairing resgata uma única vez e gera a sessão real.
+-- Sem acesso direto às tabelas: só RPCs security definer.
+create table if not exists public.login_pairings (
+  id uuid primary key default gen_random_uuid(),
+  code_hash text not null check (code_hash ~ '^[0-9a-f]{64}$'),
+  wait_secret_hash text not null check (wait_secret_hash ~ '^[0-9a-f]{64}$'),
+  status text not null default 'pending' check (status in ('pending','approved','used','expired')),
+  user_id uuid references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default (now() + interval '10 minutes'),
+  approved_at timestamptz,
+  used_at timestamptz,
+  poll_attempts int not null default 0
+);
+create unique index if not exists login_pairings_active_code_idx
+  on public.login_pairings (code_hash) where status in ('pending','approved');
+create index if not exists login_pairings_created_idx
+  on public.login_pairings (created_at desc);
+alter table public.login_pairings enable row level security;
+revoke all on table public.login_pairings from public, anon, authenticated;
+
+create table if not exists public.login_pairing_attempts (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  window_start timestamptz not null default now(),
+  attempts int not null default 0
+);
+alter table public.login_pairing_attempts enable row level security;
+revoke all on table public.login_pairing_attempts from public, anon, authenticated;
+
+-- Criar pareamento (PWA deslogado). Código de 6 caracteres sem letras
+-- ambíguas (32 símbolos, ~1 bilhão de combinações), válido por 10 minutos.
+create or replace function public.tga_create_login_pairing(p_wait_secret_hash text)
+returns jsonb language plpgsql security definer set search_path = public, extensions, pg_temp as $$
+declare
+  v_alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  v_code text; v_id uuid; v_expires timestamptz; v_try int := 0; v_recent int;
+begin
+  if p_wait_secret_hash is null or p_wait_secret_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'pedido invalido' using errcode='22023';
+  end if;
+  update public.login_pairings set status='expired'
+   where status in ('pending','approved') and expires_at <= now();
+  delete from public.login_pairings
+   where created_at < now() - interval '1 day';
+  select count(*) into v_recent from public.login_pairings
+   where created_at > now() - interval '1 minute';
+  if v_recent >= 60 then
+    raise exception 'muitos pedidos, tente em instantes' using errcode='54000';
+  end if;
+  loop
+    v_try := v_try + 1;
+    v_code := '';
+    for i in 1..6 loop
+      v_code := v_code || substr(v_alphabet, 1 + (get_byte(gen_random_bytes(1),0) % 32), 1);
+    end loop;
+    begin
+      insert into public.login_pairings(code_hash, wait_secret_hash)
+      values (encode(sha256(convert_to(v_code,'UTF8')),'hex'), p_wait_secret_hash)
+      returning id, expires_at into v_id, v_expires;
+      exit;
+    exception when unique_violation then
+      if v_try >= 8 then raise; end if;
+    end;
+  end loop;
+  return jsonb_build_object('id', v_id, 'code', v_code, 'expires_at', v_expires);
+end $$;
+revoke all on function public.tga_create_login_pairing(text) from public;
+grant execute on function public.tga_create_login_pairing(text) to anon, authenticated;
+
+-- Aprovar pareamento (navegador logado). Máx. 10 tentativas a cada 10 min
+-- por conta; código errado/vencido/já usado recebe a mesma resposta genérica.
+create or replace function public.tga_approve_login_pairing(p_code text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_uid uuid := auth.uid();
+  v_code text := upper(regexp_replace(coalesce(p_code,''), '[^A-Za-z0-9]', '', 'g'));
+  v_row public.login_pairings%rowtype;
+  v_start timestamptz; v_count int; v_email text;
+begin
+  if v_uid is null then
+    raise exception 'entre na sua conta para aprovar' using errcode='28000';
+  end if;
+  insert into public.login_pairing_attempts(user_id, window_start, attempts)
+  values (v_uid, now(), 1)
+  on conflict (user_id) do update set
+    window_start = case when public.login_pairing_attempts.window_start < now() - interval '10 minutes'
+                        then now() else public.login_pairing_attempts.window_start end,
+    attempts = case when public.login_pairing_attempts.window_start < now() - interval '10 minutes'
+                    then 1 else public.login_pairing_attempts.attempts + 1 end
+  returning window_start, attempts into v_start, v_count;
+  if v_count > 10 then
+    raise exception 'muitas tentativas, espere alguns minutos' using errcode='54000';
+  end if;
+  if v_code !~ '^[A-Z2-9]{6}$' then
+    raise exception 'codigo invalido ou vencido' using errcode='22023';
+  end if;
+  select * into v_row from public.login_pairings
+   where code_hash = encode(sha256(convert_to(v_code,'UTF8')),'hex')
+     and status in ('pending','approved')
+   for update;
+  if not found then
+    raise exception 'codigo invalido ou vencido' using errcode='22023';
+  end if;
+  if v_row.expires_at <= now() then
+    update public.login_pairings set status='expired' where id = v_row.id;
+    raise exception 'codigo invalido ou vencido' using errcode='22023';
+  end if;
+  if v_row.status = 'approved' and v_row.user_id is distinct from v_uid then
+    raise exception 'codigo invalido ou vencido' using errcode='22023';
+  end if;
+  update public.login_pairings
+     set status='approved', user_id=v_uid, approved_at=coalesce(approved_at, now())
+   where id = v_row.id;
+  select email into v_email from auth.users where id = v_uid;
+  return jsonb_build_object('ok', true, 'email', v_email);
+end $$;
+revoke all on function public.tga_approve_login_pairing(text) from public, anon;
+grant execute on function public.tga_approve_login_pairing(text) to authenticated;
+
+-- Resgatar (só a Edge Function, via service_role): confere o segredo de
+-- espera e marca como usado na mesma transação — resgate único.
+create or replace function public.tga_claim_login_pairing(p_id uuid, p_wait_secret_hash text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_row public.login_pairings%rowtype; v_email text;
+begin
+  if p_id is null or p_wait_secret_hash is null or p_wait_secret_hash !~ '^[0-9a-f]{64}$' then
+    return jsonb_build_object('status','invalid');
+  end if;
+  select * into v_row from public.login_pairings where id = p_id for update;
+  if not found or v_row.wait_secret_hash <> p_wait_secret_hash then
+    if found then
+      update public.login_pairings set poll_attempts = poll_attempts + 1 where id = p_id;
+    end if;
+    return jsonb_build_object('status','invalid');
+  end if;
+  if v_row.status in ('pending','approved') and v_row.expires_at <= now() then
+    update public.login_pairings set status='expired' where id = p_id;
+    return jsonb_build_object('status','expired');
+  end if;
+  if v_row.status = 'pending' then
+    update public.login_pairings set poll_attempts = poll_attempts + 1 where id = p_id;
+    return jsonb_build_object('status','pending','expires_at',v_row.expires_at);
+  end if;
+  if v_row.status <> 'approved' or v_row.user_id is null then
+    return jsonb_build_object('status', v_row.status);
+  end if;
+  select email into v_email from auth.users where id = v_row.user_id;
+  if v_email is null or v_email = '' then
+    return jsonb_build_object('status','no_email');
+  end if;
+  update public.login_pairings set status='used', used_at=now() where id = p_id;
+  return jsonb_build_object('status','approved','email',v_email);
+end $$;
+revoke all on function public.tga_claim_login_pairing(uuid,text) from public, anon, authenticated;
+grant execute on function public.tga_claim_login_pairing(uuid,text) to service_role;
+
+-- Desfazer resgate se a geração da sessão falhar (só Edge Function).
+create or replace function public.tga_unclaim_login_pairing(p_id uuid, p_wait_secret_hash text)
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update public.login_pairings set status='approved', used_at=null
+   where id = p_id and wait_secret_hash = p_wait_secret_hash
+     and status='used' and expires_at > now();
+  return jsonb_build_object('ok', found);
+end $$;
+revoke all on function public.tga_unclaim_login_pairing(uuid,text) from public, anon, authenticated;
+grant execute on function public.tga_unclaim_login_pairing(uuid,text) to service_role;
