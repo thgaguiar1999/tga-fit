@@ -1339,7 +1339,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
    <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
   </div>
-  ${sb&&!user?(isStandaloneApp()?`<div class="card login-card"><p class="muted">Você está no modo tela inicial.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Gerar código via Safari</button></div></div>`:`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Entrar com Google</button><button class="ghost" id="onboardEmailLogin" type="button">Entrar com código por e-mail</button></div></div>`):""}`;
+  ${sb&&!user?(isStandaloneApp()?`<div class="card login-card"><p class="muted">Você está no modo tela inicial.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Gerar código via navegador</button></div></div>`:`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Entrar com Google</button><button class="ghost" id="onboardEmailLogin" type="button">Entrar com código por e-mail</button></div></div>`):""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
   <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto para ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
@@ -2190,7 +2190,7 @@ function pairingPaint(message,isError){
   const box=$("#pairCodeBox"), create=$("#pairCreate"), cancel=$("#pairCancel"), open=$("#pairOpenSafari"), first=$("#pairFirst");
   if(first)first.hidden=!!stored;
   if(box)box.hidden=!stored;
-  if(create){create.hidden=!!stored;create.disabled=false;create.textContent="Gerar código via Safari";}
+  if(create){create.hidden=!!stored;create.disabled=false;create.textContent="Gerar código via navegador";}
   if(cancel)cancel.hidden=!stored;
   if(stored){
     const codeEl=$("#pairCode");
@@ -2317,23 +2317,23 @@ function openLoginModal(){
   const pairingSection=`
    <section class="pair-simple">
      <p class="pair-mode">Você está no modo tela inicial.</p>
-     <button class="primary wide login-submit" id="pairCreate" type="button">Gerar código via Safari</button>
+     <button class="primary wide login-submit" id="pairCreate" type="button">Gerar código via navegador</button>
      <div id="pairCodeBox" class="pair-code-box" hidden>
        <div class="pair-code" id="pairCode" aria-label="Código de aprovação">---</div>
        <div class="small muted" id="pairExpires"></div>
-       <a class="primary wide login-submit pair-open" id="pairOpenSafari" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir Safari</a>
+       <a class="primary wide login-submit pair-open" id="pairOpenSafari" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir navegador</a>
      </div>
      <p class="small login-status pair-status" id="pairStatus" role="status" aria-live="polite"></p>
      <div id="pairFirst" class="pair-first">
-       <p>Primeira vez? Crie sua conta no Safari primeiro.</p>
-       <a class="ghost wide login-submit pair-open" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir Safari</a>
+       <p>Primeira vez? Crie sua conta no navegador primeiro.</p>
+       <a class="ghost wide login-submit pair-open" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir navegador</a>
      </div>
      <button class="ghost wide login-submit" id="pairCancel" type="button" hidden>Cancelar</button>
    </section>`;
   const emailSection=`
    <details class="login-option login-details">
      <summary>Entrar com código por e-mail</summary>
-     <p class="small muted">A gente manda um código pro seu e-mail e você digita aqui, sem sair do app. Use o <strong>mesmo e-mail da sua conta</strong>. Atenção: dependendo do e-mail, pode chegar um link em vez de código — nesse caso prefira aprovar no Safari.</p>
+     <p class="small muted">A gente manda um código pro seu e-mail e você digita aqui, sem sair do app. Use o <strong>mesmo e-mail da sua conta</strong>. Atenção: dependendo do e-mail, pode chegar um link em vez de código — nesse caso prefira aprovar no navegador.</p>
      <form id="otpEmailForm" novalidate>
        <label class="field-label" for="otpEmail">Seu e-mail</label>
        <input id="otpEmail" class="login-input" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="voce@exemplo.com" value="${esc(pendingEmail)}" required>
@@ -2355,7 +2355,7 @@ function openLoginModal(){
    <section class="login-option">
      <h3>Entrar com Google</h3>
      ${standaloneIOS
-       ?`<p class="small muted">Aqui no app da tela principal, o Google abre <strong>fora do app</strong> (no Safari) e a entrada não volta pra cá — foi por isso que seus dados podem não ter aparecido. Use “Entrar aprovando no Safari” acima: você loga no Google lá e a entrada vem pra cá.</p>`
+       ?`<p class="small muted">Aqui no app da tela principal, o Google abre <strong>fora do app</strong> (no navegador) e a entrada não volta pra cá — foi por isso que seus dados podem não ter aparecido. Use o código via navegador acima: você loga no Google lá e a entrada vem pra cá.</p>`
        :`<p class="small muted">Um toque e pronto, usando sua conta Google.</p>`}
      <button class="${standaloneIOS?"ghost":"primary"} wide login-submit" id="loginGoogle" type="button">Entrar com Google</button>
    </section>`;
