@@ -1383,6 +1383,8 @@ function renderResumo(){
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
         <div class="metric"><b data-count="${weekStreak()}">0</b><span>semanas de ofensiva</span></div>
       </div>
+      <button class="primary wide export-progress-btn" id="exportProgress" type="button">Exportar progresso (PDF)</button>
+      <p class="small muted export-progress-hint">Informativo completo para o seu personal: volume, frequência, cargas, progressão e consistência.</p>
     </div>
   </section>`;
 }
@@ -1446,6 +1448,7 @@ function render(){
     const d=parseISO(selectedDay); calCursor={y:d.getFullYear(),m:d.getMonth()};
     goTo("Calendario");
   }));
+  $("#exportProgress")?.addEventListener("click",openExportProgress);
   const nextToggle=$("#nextToggle");
   if(nextToggle) nextToggle.addEventListener("click",()=>{
     nextExpanded=!nextExpanded;
@@ -1586,6 +1589,275 @@ function monthlyRankingHTML(){
  const month=now.toLocaleDateString("pt-BR",{month:"long"});
  return `<div class="card"><h2 style="text-transform:capitalize">${esc(month)} em números</h2><div class="metrics"><div class="metric"><b>${sessions}</b><span>sessões no mês</span></div><div class="metric"><b>${exs}</b><span>exercícios no mês</span></div><div class="metric"><b>${weekStreak()}</b><span>semanas de ofensiva</span></div></div></div>`;
 }
+// ===== Exportar progresso (PDF para o personal) =====
+// PDF gerado no navegador, sem servidor/custo/biblioteca: texto Helvetica,
+// secoes separadas, barras simples de volume. Compartilhar (iPhone) ou baixar.
+let exportDays=30, exportBusy=false;
+function groupOfExercise(name){
+ const p=musclesForExercise(name)[0]||"";
+ if(/Peitoral/.test(p))return "Peito";
+ if(/Dorsais|Trapézio|Eretores/.test(p))return "Costas";
+ if(/Deltoide|Manguito|Infraespinhal/.test(p))return "Ombros";
+ if(/Bíceps|Tríceps|Braquial|Braquiorradial|Antebraço/.test(p))return "Braços";
+ if(/Quadríceps|Posteriores|Glúteo|Adutores|Flexores do quadril/.test(p))return "Pernas";
+ if(/Gastrocnêmio|Sóleo/.test(p))return "Panturrilha";
+ if(/abdominal|Oblíquos|Transverso/i.test(p))return "Core";
+ return "Outros";
+}
+function loadOf(l){const v=Number(l.load_kg);return Number.isFinite(v)&&v>0?Math.min(v,2000):0}
+function progressReport(days){
+ const end=todayISO(), start=addDays(end,-(days-1));
+ const period=logs.filter(l=>l.date>=start&&l.date<=end)
+   .sort((a,b)=>a.date.localeCompare(b.date)||String(a.workout).localeCompare(String(b.workout)));
+ const dates=[...new Set(period.map(l=>l.date))].sort();
+ const volume=period.reduce((s,l)=>s+loadOf(l),0);
+ const byWorkout={}, byGroup={};
+ period.forEach(l=>{
+  const w=l.workout||"?", ex=exerciseForLog(l), g=groupOfExercise(ex?ex.name:l.exercise_name);
+  byWorkout[w]=byWorkout[w]||{volume:0,sets:0,days:new Set()};
+  byWorkout[w].volume+=loadOf(l); byWorkout[w].sets++; byWorkout[w].days.add(l.date);
+  byGroup[g]=byGroup[g]||{volume:0,sets:0};
+  byGroup[g].volume+=loadOf(l); byGroup[g].sets++;
+ });
+ // blocos de 7 dias a partir do inicio do periodo (barras simples)
+ const blocks=[];
+ for(let s=start;s<=end;s=addDays(s,7)){
+  const e=addDays(s,6)<end?addDays(s,6):end;
+  blocks.push({start:s,end:e,volume:period.filter(l=>l.date>=s&&l.date<=e).reduce((a,l)=>a+loadOf(l),0),
+    sessions:new Set(period.filter(l=>l.date>=s&&l.date<=e).map(l=>l.date)).size});
+ }
+ // progressao/recorde por exercicio
+ const byEx={};
+ period.forEach(l=>{
+  const id=logIdentity(l), ex=exerciseForLog(l);
+  byEx[id]=byEx[id]||{name:ex?ex.name:l.exercise_name,workout:l.workout,logs:[]};
+  byEx[id].logs.push(l);
+ });
+ const progression=Object.entries(byEx).map(([id,r])=>{
+  const loads=r.logs.map(loadOf).filter(v=>v>0);
+  const prior=logs.filter(l=>logIdentity(l)===id&&l.date<start).map(loadOf).filter(v=>v>0);
+  const firstDay=r.logs[0].date, lastDay=r.logs[r.logs.length-1].date;
+  const firstMax=Math.max(0,...r.logs.filter(l=>l.date===firstDay).map(loadOf));
+  const lastMax=Math.max(0,...r.logs.filter(l=>l.date===lastDay).map(loadOf));
+  const periodMax=loads.length?Math.max(...loads):0, priorMax=prior.length?Math.max(...prior):0;
+  return {...r,sessions:new Set(r.logs.map(l=>l.date)).size,sets:r.logs.length,
+    volume:r.logs.reduce((s,l)=>s+loadOf(l),0),firstDay,lastDay,firstMax,lastMax,periodMax,priorMax,
+    isRecord:priorMax>0&&periodMax>priorMax,isFirst:priorMax===0&&periodMax>0};
+ }).sort((a,b)=>a.workout.localeCompare(b.workout)||a.name.localeCompare(b.name,"pt-BR"));
+ // detalhe por dia/treino: feitos, parciais e pulados vs prescricao
+ let expectedSets=0,doneCapped=0,skippedCount=0,partialCount=0;
+ const dayDetails=dates.map(date=>{
+  const dayLogs=period.filter(l=>l.date===date);
+  const letters=[...new Set(dayLogs.map(l=>l.workout))].sort();
+  const workoutDetails=letters.map(letter=>{
+   const prescribed=exercises.filter(e=>e.workout===letter).sort((a,b)=>(a.position||0)-(b.position||0));
+   const items=prescribed.map(ex=>{
+    const mine=dayLogs.filter(l=>l.workout===letter&&logMatchesExercise(l,ex));
+    const numbered=new Set(mine.map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
+    const uncounted=mine.filter(l=>!(parseInt(l.set_label,10)>0)).length;
+    const pres=prescribedSets(ex);
+    expectedSets+=pres; doneCapped+=pres?Math.min(numbered.size,pres):numbered.size;
+    const status=!mine.length?"pulado":(pres&&numbered.size<pres)?"parcial":"feito";
+    if(status==="pulado")skippedCount++; if(status==="parcial")partialCount++;
+    return {ex,logs:mine,done:numbered.size,uncounted,pres,status};
+   });
+   const extra=dayLogs.filter(l=>l.workout===letter&&!prescribed.some(ex=>logMatchesExercise(l,ex)));
+   return {letter,focus:workouts.find(w=>w.letter===letter)?.focus||"",items,extra,
+     volume:dayLogs.filter(l=>l.workout===letter).reduce((s,l)=>s+loadOf(l),0)};
+  });
+  return {date,workoutDetails,volume:dayLogs.reduce((s,l)=>s+loadOf(l),0),sets:dayLogs.length};
+ });
+ const weeksWithTraining=new Set(dates.map(d=>isoOf(mondayOf(d)))).size;
+ return {days,start,end,period,dates,volume,byWorkout,byGroup,blocks,progression,dayDetails,
+   sessions:dates.length,sets:period.length,expectedSets,doneCapped,skippedCount,partialCount,
+   weeksWithTraining,streak:weekStreak(),
+   freqPerWeek:dates.length/(days/7),consistency:Math.round(dates.length/days*100),
+   adherence:expectedSets?Math.round(doneCapped/expectedSets*100):null};
+}
+function fmtKg(v){return (Math.round((Number(v)||0)*10)/10).toLocaleString("pt-BR",{maximumFractionDigits:1})+" kg"}
+function reportLines(r){
+ const L=[], add=(t,o={})=>L.push({t,...o});
+ const name=(profile.display_name&&profile.display_name!=="Seu nome")?profile.display_name:"Aluno";
+ add("TGA Fit - Progresso de treino",{size:20,bold:1,color:[.07,.14,.55]});
+ add(name+"  ·  "+fmtDate(r.start)+" a "+fmtDate(r.end)+"  ("+r.days+" dias)",{size:12,bold:1});
+ add("Gerado em "+fmtDate(todayISO())+". Volume = soma das cargas registradas (kg), como no app.",{size:9,color:[.35,.38,.45]});
+ add("1. Resumo e consistência",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ add("Treinos (dias com registro): "+r.sessions+" em "+r.days+" dias ("+r.consistency+"% dos dias)");
+ add("Frequência média: "+r.freqPerWeek.toLocaleString("pt-BR",{maximumFractionDigits:1})+" treinos/semana  ·  Semanas com treino no período: "+r.weeksWithTraining);
+ add("Ofensiva atual: "+r.streak+" semana(s) seguidas com treino");
+ add("Séries registradas: "+r.sets+(r.adherence!==null?"  ·  Aderência à prescrição: "+r.adherence+"% ("+r.doneCapped+" de "+r.expectedSets+" séries prescritas nos treinos feitos)":""));
+ add("Exercícios pulados: "+r.skippedCount+"  ·  Exercícios parciais (menos séries que o prescrito): "+r.partialCount);
+ add("2. Volume de treino",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ add("Volume total no período: "+fmtKg(r.volume),{bold:1});
+ const maxBlock=Math.max(1,...r.blocks.map(b=>b.volume));
+ r.blocks.forEach((b,i)=>add("",{bar:{label:"Semana "+(i+1)+" ("+fmtShort(b.start)+"-"+fmtShort(b.end)+", "+b.sessions+" treino(s))",
+   value:b.volume,max:maxBlock,text:fmtKg(b.volume)}}));
+ add("Por treino:",{bold:1,space:6});
+ Object.entries(r.byWorkout).sort().forEach(([w,v])=>{
+  const focus=workouts.find(x=>x.letter===w)?.focus||"";
+  add("Treino "+w+(focus?" ("+focus+")":"")+": "+fmtKg(v.volume)+"  ·  "+v.days.size+" dia(s)  ·  "+v.sets+" séries");
+ });
+ add("Por grupo muscular (músculo principal do exercício):",{bold:1,space:6});
+ Object.entries(r.byGroup).sort((a,b)=>b[1].volume-a[1].volume).forEach(([g,v])=>
+  add(g+": "+fmtKg(v.volume)+" ("+(r.volume?Math.round(v.volume/r.volume*100):0)+"%)  ·  "+v.sets+" séries"));
+ add("3. Progressão e recordes por exercício",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ r.progression.forEach(p=>{
+  const delta=p.lastMax-p.firstMax;
+  add("Treino "+p.workout+" · "+p.name,{bold:1,space:6});
+  add("  "+p.sessions+" sessão(ões), "+p.sets+" séries, volume "+fmtKg(p.volume));
+  add("  Maior carga: "+fmtKg(p.firstMax)+" ("+fmtDate(p.firstDay)+") -> "+fmtKg(p.lastMax)+" ("+fmtDate(p.lastDay)+")"+
+    (delta?"  ("+(delta>0?"+":"")+fmtKg(delta)+")":"  (sem mudança)"));
+  add("  Recorde no período: "+fmtKg(p.periodMax)+
+    (p.isRecord?"  ** NOVO RECORDE (antes: "+fmtKg(p.priorMax)+") **":
+     p.isFirst?"  (primeira carga registrada deste exercício)":
+     p.priorMax?"  (recorde anterior: "+fmtKg(p.priorMax)+")":""));
+ });
+ add("4. Detalhe por dia e treino",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ r.dayDetails.forEach(d=>{
+  add(fmtDate(d.date)+" - volume do dia: "+fmtKg(d.volume)+"  ·  "+d.sets+" séries",{bold:1,space:10});
+  d.workoutDetails.forEach(w=>{
+   add("Treino "+w.letter+(w.focus?" - "+w.focus:"")+"  ·  volume "+fmtKg(w.volume),{bold:1,color:[.07,.14,.55]});
+   w.items.forEach(it=>{
+    const pres=[it.ex.sets_reps,it.ex.technique?"técnica: "+it.ex.technique:"",
+      it.ex.rest?"descanso prescrito: "+it.ex.rest:""].filter(Boolean).join("  ·  ");
+    if(it.status==="pulado"){add("  [PULADO] "+it.ex.name+(pres?"  ("+pres+")":""));return}
+    add("  "+it.ex.name+" - "+it.done+(it.pres?"/"+it.pres:"")+" séries"+
+      (it.status==="parcial"?" [PARCIAL]":"")+(it.uncounted?" + "+it.uncounted+" sem contar":"")+
+      (pres?"  ("+pres+")":""));
+    const sets=it.logs.map(l=>{
+     const label=parseInt(l.set_label,10)>0?"S"+parseInt(l.set_label,10):"sem contar";
+     return label+": "+fmtKg(loadOf(l))+(l.reps?" x "+l.reps+" reps":"");
+    }).join("  |  ");
+    if(sets)add("      "+sets,{size:9.5});
+   });
+   w.extra.forEach(l=>add("  "+l.exercise_name+" - "+fmtKg(loadOf(l))+(l.reps?" x "+l.reps+" reps":"")+" (fora da prescrição atual)"));
+  });
+ });
+ add("Designed by Thiago Gomes · TGA Fit v3.0",{size:9,color:[.35,.38,.45],space:16});
+ return L;
+}
+function pdfEscape(s){
+ return String(s).replace(/—|–/g,"-").replace(/·/g,"-").replace(/✓/g,"ok").replace(/▲/g,"+").replace(/▼/g,"-")
+  .replace(/[^\x20-\xFF]/g,"?")
+  .replace(/\\/g,"\\\\").replace(/\(/g,"\\(").replace(/\)/g,"\\)")
+  .replace(/[\x80-\xFF]/g,c=>"\\"+c.charCodeAt(0).toString(8).padStart(3,"0"));
+}
+function buildProgressPDF(r){
+ const lines=reportLines(r), pages=[]; let cur=[],y=792;
+ const pushPage=()=>{pages.push(cur);cur=[];y=792};
+ lines.forEach(line=>{
+  const size=line.size||10.5, lh=size*1.45;
+  if(line.bar){
+   if(y<86)pushPage();
+   y-=16;
+   cur.push("BT /F1 9 Tf 0.16 0.18 0.24 rg 48 "+y.toFixed(1)+" Td ("+pdfEscape(line.bar.label)+") Tj ET");
+   const bw=Math.max(2,300*(line.bar.value/line.bar.max));
+   cur.push("0.88 0.90 0.96 rg 48 "+(y-13).toFixed(1)+" 300 8 re f");
+   cur.push("0.14 0.28 0.84 rg 48 "+(y-13).toFixed(1)+" "+bw.toFixed(1)+" 8 re f");
+   cur.push("BT /F2 9 Tf 0.07 0.14 0.55 rg 356 "+(y-11).toFixed(1)+" Td ("+pdfEscape(line.bar.text)+") Tj ET");
+   y-=22; return;
+  }
+  const maxChars=Math.max(30,Math.floor(499/(size*(line.bold?.56:.52))));
+  const words=String(line.t).split(/\s+/).filter(Boolean); const wrapped=[]; let row="";
+  words.forEach(w=>{ if((row+" "+w).trim().length>maxChars&&row){wrapped.push(row);row=w}else row=(row+" "+w).trim(); });
+  if(row||!wrapped.length)wrapped.push(row);
+  y-=(line.space||0);
+  wrapped.forEach((rowText,i)=>{
+   if(y<64)pushPage();
+   y-=lh;
+   const c=line.color||[.1,.12,.16];
+   cur.push("BT /"+(line.bold?"F2":"F1")+" "+size+" Tf "+c.join(" ")+" rg 48 "+y.toFixed(1)+" Td ("+pdfEscape(rowText)+") Tj ET");
+  });
+ });
+ pushPage();
+ const objs=[];
+ const addObj=s=>{objs.push(s);return objs.length};
+ const font1=addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+ const font2=addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+ const pageIds=[];
+ pages.forEach((content,i)=>{
+  const footer="BT /F1 8 Tf 0.45 0.48 0.55 rg 48 36 Td ("+pdfEscape("TGA Fit - progresso - página "+(i+1)+" de "+pages.length)+") Tj ET";
+  const stream=[...content,footer].join("\n");
+  const cid=addObj("<< /Length "+stream.length+" >>\nstream\n"+stream+"\nendstream");
+  pageIds.push(addObj("<< /Type /Page /Parent PAGES /MediaBox [0 0 595 842] /Resources << /Font << /F1 "+font1+" 0 R /F2 "+font2+" 0 R >> >> /Contents "+cid+" 0 R >>"));
+ });
+ const pagesId=addObj("<< /Type /Pages /Kids ["+pageIds.map(id=>id+" 0 R").join(" ")+"] /Count "+pageIds.length+" >>");
+ const catalogId=addObj("<< /Type /Catalog /Pages "+pagesId+" 0 R >>");
+ let pdf="%PDF-1.4\n"; const offsets=[0];
+ objs.forEach((body,i)=>{
+  offsets.push(pdf.length);
+  pdf+=(i+1)+" 0 obj\n"+body.replace(/PAGES/g,pagesId+" 0 R")+"\nendobj\n";
+ });
+ const xref=pdf.length;
+ pdf+="xref\n0 "+(objs.length+1)+"\n0000000000 65535 f \n";
+ for(let i=1;i<=objs.length;i++)pdf+=String(offsets[i]).padStart(10,"0")+" 00000 n \n";
+ pdf+="trailer\n<< /Size "+(objs.length+1)+" /Root "+catalogId+" 0 R >>\nstartxref\n"+xref+"\n%%EOF";
+ const bytes=new Uint8Array(pdf.length);
+ for(let i=0;i<pdf.length;i++)bytes[i]=pdf.charCodeAt(i)&0xff;
+ return new Blob([bytes],{type:"application/pdf"});
+}
+function openExportProgress(){
+ const periods=[[7,"1 semana"],[15,"15 dias"],[20,"20 dias"],[30,"1 mês"]];
+ showModal("Exportar progresso",`
+  <p class="small muted">PDF completo para o seu personal: frequência, volume, séries/reps/cargas, progressão, recordes, técnicas, descansos, pulados/parciais e ofensiva.</p>
+  <label class="field-label">Período</label>
+  <div class="row export-periods">${periods.map(([d,label])=>`<button class="chip ${exportDays===d?"active":""}" data-export-days="${d}" type="button" aria-pressed="${exportDays===d}">${label}</button>`).join("")}</div>
+  <div id="exportPreview" class="export-preview" aria-live="polite"></div>
+  <div class="row">
+    <button class="primary" id="exportShare" type="button">Compartilhar PDF</button>
+    <button class="ghost" id="exportDownload" type="button">Baixar PDF</button>
+  </div>`);
+ const refresh=()=>{
+  const r=progressReport(exportDays);
+  document.querySelectorAll("[data-export-days]").forEach(b=>{
+   const on=Number(b.dataset.exportDays)===exportDays;
+   b.classList.toggle("active",on); b.setAttribute("aria-pressed",String(on));
+  });
+  $("#exportPreview").innerHTML=r.sessions
+   ?`<b>${fmtDate(r.start)} a ${fmtDate(r.end)}</b><span>${r.sessions} treino(s) · ${r.sets} séries · volume ${fmtKg(r.volume)}</span>`
+   :`<b>Nenhum treino registrado nesse período.</b><span>Registre uma série ou escolha um período maior.</span>`;
+  $("#exportShare").disabled=!r.sessions; $("#exportDownload").disabled=!r.sessions;
+  return r;
+ };
+ let report=refresh();
+ document.querySelectorAll("[data-export-days]").forEach(b=>b.addEventListener("click",()=>{
+  exportDays=Number(b.dataset.exportDays); report=refresh();
+ }));
+ const makeFile=()=>{
+  const blob=buildProgressPDF(report);
+  const safe=(profile.display_name||"aluno").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+    .replace(/[^a-zA-Z0-9]+/g,"-").replace(/^-|-$/g,"").toLowerCase()||"aluno";
+  return {blob,filename:"tga-fit-progresso-"+safe+"-"+report.days+"dias.pdf"};
+ };
+ $("#exportDownload").addEventListener("click",e=>{
+  if(exportBusy||e.currentTarget.disabled)return; exportBusy=true;
+  try{
+   const {blob,filename}=makeFile();
+   const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename;
+   document.body.appendChild(a); a.click(); a.remove();
+   setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+   showBanner("PDF gerado: "+esc(filename),true);
+  }catch(err){showBanner("Não consegui gerar o PDF: "+esc(err.message||err))}
+  finally{exportBusy=false}
+ });
+ $("#exportShare").addEventListener("click",async e=>{
+  if(exportBusy||e.currentTarget.disabled)return; exportBusy=true; e.currentTarget.disabled=true;
+  try{
+   const {blob,filename}=makeFile();
+   const file=new File([blob],filename,{type:"application/pdf"});
+   if(navigator.canShare&&navigator.canShare({files:[file]})){
+    await navigator.share({files:[file],title:"Progresso de treino - TGA Fit"});
+   }else{
+    const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    showBanner("Compartilhar arquivo não disponível aqui; baixei o PDF.",true);
+   }
+  }catch(err){
+   if(err&&err.name!=="AbortError")showBanner("Não consegui compartilhar o PDF: "+esc(err.message||err));
+  }finally{exportBusy=false; const b=$("#exportShare"); if(b)b.disabled=!report.sessions}
+ });
+}
 let prefs={theme:"auto",gender:""}; try{prefs={...prefs,...JSON.parse(localStorage.getItem("tga-prefs")||"{}")}}catch(e){}
 function applyTheme(){document.documentElement.dataset.theme=prefs.theme}
 function savePrefs(){try{localStorage.setItem("tga-prefs",JSON.stringify(prefs))}catch(e){} applyTheme()}
@@ -1596,11 +1868,13 @@ function openSettings(){
   <label class="field-label">Gênero (opcional)</label>
   <div class="row">${["Feminino","Masculino","Prefiro não identificar"].map(g=>`<button class="chip ${prefs.gender===g?"active":""}" data-gender-pref="${g}" type="button">${g}</button>`).join("")}</div>
   <label class="field-label">Seus dados</label>
-  <div class="row"><button class="ghost" id="exportData" type="button">Exportar meu treino (JSON)</button>
+  <div class="row"><button class="primary" id="exportProgressSettings" type="button">Exportar progresso (PDF)</button>
+  <button class="ghost" id="exportData" type="button">Exportar meu treino (JSON)</button>
   <button class="ghost" id="clearName" type="button">Apagar meu nome</button></div>
   <p class="small muted">v3.0 · Designed by Thiago Gomes</p>`);
  document.querySelectorAll("[data-theme-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.theme=b.dataset.themePref;savePrefs();openSettings()}));
  document.querySelectorAll("[data-gender-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.gender=prefs.gender===b.dataset.genderPref?"":b.dataset.genderPref;savePrefs();openSettings()}));
+ $("#exportProgressSettings").addEventListener("click",openExportProgress);
  $("#exportData").addEventListener("click",e=>{if(e.currentTarget.disabled)return;e.currentTarget.disabled=true;setTimeout(()=>e.currentTarget.disabled=false,1500);
   const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
