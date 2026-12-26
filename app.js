@@ -227,7 +227,7 @@ function renderDrawer(){
        <span class="avatar-plus">+</span>
      </button>
      <div class="profile-text"><div class="profile-name-static">${esc(profile.display_name||"Seu nome")}</div>
-     <div class="sub">${user?esc(user.email||"Conta Google"):"v3.0"}</div></div>
+     <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
    <button class="drawer-item drawer-claude-key${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.label)}. ${esc(aiState.sub)}"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">${esc(aiState.label)}<small>${esc(aiState.sub)}</small></span><span class="drawer-chev">›</span></button>
@@ -239,7 +239,7 @@ function renderDrawer(){
      <button class="drawer-item" id="drawerHistory" type="button"><span class="drawer-ico">◷</span><span class="drawer-label">Histórico de treinos<small>Versões anteriores guardadas</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
-     <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar com Google":"Demo local")}</span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar":"Demo local")}</span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerInstall" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="drawer-label">Adicionar à tela principal<small>iPhone e Android, passo a passo</small></span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
    </div>`;
@@ -325,7 +325,7 @@ async function loadFromSupabase(){
 }
 async function importSeed(){
   if(busy||exercises.length) return;
-  if(!sb||!user){showBanner("Entre com Google primeiro para importar seu treino para a sua conta.");return} busy=true; try{ await importSeedInner(); }catch(e){ showBanner("Erro ao importar: "+esc(e.message||e)); try{await loadFromSupabase();render()}catch(_){} }finally{busy=false} }
+  if(!sb||!user){showBanner("Entre na sua conta primeiro para importar seu treino para a sua conta.");return} busy=true; try{ await importSeedInner(); }catch(e){ showBanner("Erro ao importar: "+esc(e.message||e)); try{await loadFromSupabase();render()}catch(_){} }finally{busy=false} }
 async function importSeedInner(){
   showBanner("Importando seu treino…");
   await loadSeed();
@@ -1127,7 +1127,7 @@ function validateWorkoutFileData(data){
 }
 async function onWorkoutFileChosen(file){
  if(!file)return;
- if(sb&&!user){showBanner("Entre com Google primeiro para importar o arquivo na sua conta.");return}
+ if(sb&&!user){showBanner("Entre na sua conta primeiro para importar o arquivo na sua conta.");return}
  if(file.size>WORKOUT_FILE_MAX_BYTES){showBanner("Arquivo muito grande para um treino (máx. 1 MB). Nada foi importado.");return}
  if(!/\.json$/i.test(file.name)&&file.type&&file.type!=="application/json"){
   showBanner("Envie o arquivo .json do treino que você salvou. Nada foi importado.");return}
@@ -1192,7 +1192,7 @@ function dismissTwoMonthNotice(){
  try{localStorage.setItem(accountKey("tga-2month-dismissed"),exercisesSignature(exercises))}catch(e){}
 }
 function startNewWorkout(){
- if(sb&&!user){showBanner("Entre com Google primeiro para trocar o treino da sua conta.");return}
+ if(sb&&!user){showBanner("Entre na sua conta primeiro para trocar o treino da sua conta.");return}
  replacingWorkout=exercises.length>0;
  onboardingStep="choose"; draftWorkouts=[]; draftSource=""; onboardingMessage="";
  detailExercise=null; persistDraft();
@@ -1227,7 +1227,7 @@ async function replaceCurrentExercises(rows,newMeta,reason){
  }else if(!sb){
   exercises=rows; saveLocalData(); // logs preservados
  }else{
-  showBanner("Entre com Google para salvar o treino na sua conta."); return false;
+  showBanner("Entre na sua conta para salvar o treino."); return false;
  }
  workoutMeta=newMeta||{}; saveWorkoutMeta(); sanitizeData(); deriveWorkouts();
  setCurrentWorkoutSince(todayISO());
@@ -1322,7 +1322,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
    <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
   </div>
-  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}`;
+  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.${isStandaloneApp()&&isIOSDevice()?" Aqui no app da tela principal, entre com o código por e-mail: o Google pode abrir fora do app e a entrada não volta pra cá.":""}</p><div class="row login-row"><button class="${isStandaloneApp()&&isIOSDevice()?"ghost":"primary"}" id="onboardLogin" type="button">Entrar com Google</button><button class="${isStandaloneApp()&&isIOSDevice()?"primary":"ghost"}" id="onboardEmailLogin" type="button">Entrar com código por e-mail</button></div></div>`:""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
   <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto para ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
@@ -1429,7 +1429,7 @@ async function saveDraftInner(){
  }else if(!sb){
   exercises=rows; saveLocalData(); // logs preservados
  }else{
-  onboardingMessage="Entre com Google para salvar o treino na sua conta."; onboardingStep="choose"; render(); return;
+  onboardingMessage="Entre na sua conta para salvar o treino."; onboardingStep="choose"; render(); return;
  }
  workoutMeta=newMeta; saveWorkoutMeta();
  sanitizeData(); deriveWorkouts(); setCurrentWorkoutSince(todayISO());
@@ -1498,7 +1498,8 @@ function bindOnboarding(){
   render();
  }));
  bindWorkoutFileInput();
- $("#onboardLogin")?.addEventListener("click",()=>$("#authBtn").click());
+ $("#onboardLogin")?.addEventListener("click",openLoginModal);
+ $("#onboardEmailLogin")?.addEventListener("click",openLoginModal);
  $("#seedImport")?.addEventListener("click",importSeed);
  $("#pdfInput")?.addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";onPdfChosen(f)});
  $("#copyPrompt")?.addEventListener("click",async()=>{
@@ -1858,7 +1859,7 @@ async function saveSetInner(ex,load,reps,label,opts){
     logs.push(data);
   }else if(!sb){
     logs.push(row); saveLocalData();
-  }else{showBanner("Entre com Google para registrar na sua conta.");return false}
+  }else{showBanner("Entre na sua conta para registrar.");return false}
   if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); return true; }
   render();
   if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
@@ -2119,16 +2120,196 @@ function bindTimer(){
   });
 }
 
+
+// ===== Login =====
+// No iPhone, o app da tela principal (standalone) tem armazenamento separado
+// do Safari: o login com Google volta pelo Safari e a sessão não entra aqui.
+// Por isso existe o código por e-mail, que entra sem sair do app. Use o
+// mesmo e-mail da conta Google para cair na mesma conta e trazer os dados.
+function isStandaloneApp(){
+  return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
+}
+function isIOSDevice(){
+  const ua=navigator.userAgent||"";
+  return /iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+}
+function otpErrorMessage(error,fallback){
+  const msg=String((error&&error.message)||error||"");
+  if(/rate limit|too many|security purposes|after \d+ seconds/i.test(msg))
+    return "Muitas tentativas seguidas. Espere um minuto e peça um código novo.";
+  if(/expired|invalid.*(token|otp|code)|token.*(invalid|expired)|otp.*expired/i.test(msg))
+    return "Código inválido ou vencido. Confira os números ou peça um código novo em “Reenviar código”.";
+  if(/invalid.*email|email.*invalid|unable to validate email/i.test(msg))
+    return "Esse e-mail não parece válido. Confira e tente de novo.";
+  if(/failed to fetch|network|load failed/i.test(msg))
+    return "Sem conexão agora. Confira a internet e tente de novo.";
+  return fallback+(msg?" ("+msg+")":"");
+}
+function openLoginModal(){
+  if(!sb){showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho.");return}
+  if(user)return;
+  const standaloneIOS=isStandaloneApp()&&isIOSDevice();
+  let pendingEmail="", pendingAt=0;
+  try{const saved=JSON.parse(localStorage.getItem("tga-otp-pending")||"null");
+    if(saved&&saved.email&&Date.now()-Number(saved.at||0)<15*60*1000){pendingEmail=String(saved.email);pendingAt=Number(saved.at);}
+  }catch(e){}
+  const emailSection=`
+   <section class="login-option${standaloneIOS?" is-recommended":""}">
+     <h3>Entrar com código por e-mail ${standaloneIOS?'<span class="install-badge">recomendado aqui</span>':""}</h3>
+     <p class="small muted">A gente manda um código pro seu e-mail e você digita aqui, sem sair do app. Use o <strong>mesmo e-mail da sua conta</strong> (o do Google, se já treina aqui) para trazer seus dados.</p>
+     <form id="otpEmailForm" novalidate>
+       <label class="field-label" for="otpEmail">Seu e-mail</label>
+       <input id="otpEmail" class="login-input" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="voce@exemplo.com" value="${esc(pendingEmail)}" required>
+       <button class="primary wide login-submit" id="otpSend" type="submit">Enviar código</button>
+     </form>
+     <form id="otpCodeForm" novalidate hidden>
+       <p class="small">Código enviado para <strong id="otpSentTo"></strong>. Abra seu e-mail, copie o código e digite aqui — não precisa tocar em nenhum link.</p>
+       <label class="field-label" for="otpCode">Código do e-mail</label>
+       <input id="otpCode" class="login-input login-code" type="text" name="code" autocomplete="one-time-code" inputmode="numeric" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="000000" maxlength="10" required>
+       <button class="primary wide login-submit" id="otpVerify" type="submit">Confirmar código e entrar</button>
+       <div class="row login-row">
+         <button class="ghost" id="otpResend" type="button">Reenviar código</button>
+         <button class="ghost" id="otpChangeEmail" type="button">Trocar e-mail</button>
+       </div>
+     </form>
+     <p class="small login-status" id="otpStatus" role="status" aria-live="polite"></p>
+   </section>`;
+  const googleSection=`
+   <section class="login-option">
+     <h3>Entrar com Google</h3>
+     ${standaloneIOS
+       ?`<p class="small muted">Aqui no app da tela principal, o Google pode abrir <strong>fora do app</strong> (no Safari) e a entrada não volta pra cá — foi por isso que seus dados podem não ter aparecido. Prefira o código por e-mail acima.</p>`
+       :`<p class="small muted">Um toque e pronto, usando sua conta Google.</p>`}
+     <button class="${standaloneIOS?"ghost":"primary"} wide login-submit" id="loginGoogle" type="button">Entrar com Google</button>
+   </section>`;
+  showModal("Entrar no TGA Fit",`
+   ${standaloneIOS?`<p class="small"><strong>Você está no app da tela principal.</strong> Entre com o código por e-mail para a sessão ficar aqui dentro e seus dados aparecerem.</p>`:""}
+   ${standaloneIOS?emailSection+googleSection:googleSection+emailSection}`);
+  const status=$("#otpStatus"), emailForm=$("#otpEmailForm"), codeForm=$("#otpCodeForm");
+  const emailInput=$("#otpEmail"), codeInput=$("#otpCode");
+  const sendBtn=$("#otpSend"), verifyBtn=$("#otpVerify"), resendBtn=$("#otpResend");
+  let currentEmail=pendingEmail, sending=false, verifying=false, cooldownTimer=null;
+  const setStatus=(text,isError)=>{
+    status.textContent=text||"";
+    status.classList.toggle("is-error",!!isError);
+  };
+  const startCooldown=seconds=>{
+    let left=Math.max(0,Math.ceil(seconds));
+    clearInterval(cooldownTimer);
+    const paint=()=>{
+      resendBtn.disabled=left>0||sending;
+      resendBtn.textContent=left>0?"Reenviar código ("+left+"s)":"Reenviar código";
+    };
+    paint();
+    if(left>0)cooldownTimer=setInterval(()=>{left--;paint();if(left<=0)clearInterval(cooldownTimer);},1000);
+  };
+  const showCodeStep=(email,focus)=>{
+    currentEmail=email;
+    $("#otpSentTo").textContent=email;
+    emailForm.hidden=true; codeForm.hidden=false;
+    if(focus)setTimeout(()=>{try{codeInput.focus({preventScroll:true})}catch(e){codeInput.focus()}},60);
+  };
+  const sendCode=async(email,isResend)=>{
+    if(sending)return false;
+    sending=true; sendBtn.disabled=true; resendBtn.disabled=true;
+    sendBtn.textContent="Enviando…";
+    setStatus(isResend?"Reenviando o código…":"Enviando o código…");
+    try{
+      const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true}});
+      if(error)throw error;
+      try{localStorage.setItem("tga-otp-pending",JSON.stringify({email,at:Date.now()}))}catch(e){}
+      showCodeStep(email,true);
+      setStatus("Código enviado para "+email+". Ele pode levar um minutinho e também pode cair no spam/lixo eletrônico.");
+      startCooldown(60);
+      return true;
+    }catch(error){
+      setStatus(otpErrorMessage(error,"Não consegui enviar o código. Tente de novo."),true);
+      startCooldown(0);
+      return false;
+    }finally{
+      sending=false; sendBtn.disabled=false; sendBtn.textContent="Enviar código";
+      if(!codeForm.hidden&&resendBtn.textContent==="Reenviar código")resendBtn.disabled=false;
+    }
+  };
+  emailForm.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const email=emailInput.value.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+      setStatus("Digite um e-mail válido, tipo voce@exemplo.com.",true);
+      emailInput.focus(); return;
+    }
+    await sendCode(email,false);
+  });
+  resendBtn.addEventListener("click",async()=>{
+    if(!currentEmail||resendBtn.disabled)return;
+    codeInput.value="";
+    await sendCode(currentEmail,true);
+  });
+  $("#otpChangeEmail").addEventListener("click",()=>{
+    clearInterval(cooldownTimer);
+    currentEmail=""; codeInput.value="";
+    try{localStorage.removeItem("tga-otp-pending")}catch(e){}
+    codeForm.hidden=true; emailForm.hidden=false;
+    setStatus("");
+    setTimeout(()=>{try{emailInput.focus({preventScroll:true});emailInput.select()}catch(e){emailInput.focus()}},60);
+  });
+  codeInput.addEventListener("input",()=>{
+    codeInput.value=codeInput.value.replace(/\D/g,"").slice(0,10);
+  });
+  codeForm.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(verifying)return;
+    const token=codeInput.value.replace(/\D/g,"");
+    if(token.length<6){
+      setStatus("Digite o código completo que chegou no e-mail.",true);
+      codeInput.focus(); return;
+    }
+    verifying=true; verifyBtn.disabled=true; verifyBtn.textContent="Confirmando…";
+    setStatus("Confirmando o código…");
+    try{
+      const {data,error}=await sb.auth.verifyOtp({email:currentEmail,token,type:"email"});
+      if(error)throw error;
+      if(!data||!data.session)throw new Error("sessão não criada");
+      clearInterval(cooldownTimer);
+      try{localStorage.removeItem("tga-otp-pending")}catch(e){}
+      closeModal();
+      showBanner("✓ Você entrou. Seus dados estão na sua conta.",true);
+      // onAuthStateChange carrega perfil e treino desta conta.
+    }catch(error){
+      setStatus(otpErrorMessage(error,"Não consegui confirmar o código. Tente de novo."),true);
+      codeInput.select();
+    }finally{
+      verifying=false; verifyBtn.disabled=false; verifyBtn.textContent="Confirmar código e entrar";
+    }
+  });
+  $("#loginGoogle").addEventListener("click",async e=>{
+    const btn=e.currentTarget; if(btn.disabled)return; btn.disabled=true;
+    try{
+      const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+      if(error){setStatus("Não consegui abrir o login com Google: "+error.message,true);btn.disabled=false;}
+    }catch(error){
+      setStatus(otpErrorMessage(error,"Erro no login com Google."),true); btn.disabled=false;
+    }
+  });
+  if(pendingEmail){
+    showCodeStep(pendingEmail,false);
+    setStatus("Você já pediu um código para "+pendingEmail+". Digite ele aqui ou reenvie.");
+    startCooldown(60-(Date.now()-pendingAt)/1000);
+  }else{
+    setTimeout(()=>{try{(standaloneIOS?emailInput:$("#loginGoogle")).focus({preventScroll:true})}catch(e){}},60);
+  }
+}
+
 async function bindAuth(){
   const btn=$("#authBtn");
   if(!sb){
     btn.textContent="Demo local";
-    btn.addEventListener("click",()=>showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login com Google e salvar na nuvem. Seus registros de teste ficam só neste aparelho."));
+    btn.addEventListener("click",()=>showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho."));
     return;
   }
   const {data}=await sb.auth.getSession();
   user=data.session?data.session.user:null;
-  btn.textContent=user?"Sair":"Entrar com Google";
+  btn.textContent=user?"Sair":"Entrar";
   refreshAiConnection();
   btn.addEventListener("click",async()=>{
     if(btn.disabled)return; btn.disabled=true;
@@ -2136,14 +2317,13 @@ async function bindAuth(){
       if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
         accountKey("tga-workout-history"),accountKey("tga-current-workout"),accountKey("tga-2month-dismissed")]
         .forEach(k=>localStorage.removeItem(k))}catch(e){} await sb.auth.signOut(); location.reload(); }
-      else { const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
-        if(error) showBanner("Não consegui abrir o login com Google: "+esc(error.message)); }
+      else { openLoginModal(); }
     }catch(e){ showBanner("Erro no login: "+esc(e.message||e)); }
     finally{ btn.disabled=false; }
   });
   sb.auth.onAuthStateChange(async(_event,session)=>{
     const was=user; user=session?session.user:null;
-    btn.textContent=user?"Sair":"Entrar com Google";
+    btn.textContent=user?"Sair":"Entrar";
     refreshAiConnection();
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
@@ -2548,7 +2728,7 @@ function openAiHelp(){
  try{$("#aiHelpBack").focus({preventScroll:true})}catch(e){}
 }
 async function openApiKeys(){
- if(!sb||!user){showBanner("Entre com sua conta Google para gerar a chave.");return}
+ if(!sb||!user){showBanner("Entre na sua conta para gerar a chave.");return}
  showModal("Conecte-se com sua IA",`<p class="small muted">Carregando suas chaves…</p>`);
  const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
   .eq("user_id",user.id).order("created_at",{ascending:false});
