@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#101319"/>
+  <circle cx="400" cy="96" r="150" fill="#2447d6" opacity="0.55"/>
+  <rect x="118" y="150" width="276" height="212" rx="52" fill="none" stroke="#2f5bff" stroke-width="26"/>
+  <text x="256" y="282" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="104" font-weight="900" letter-spacing="-4" fill="#ffffff">TGA</text>
+  <text x="256" y="330" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="800" letter-spacing="10" fill="#7d9bff">FIT</text>
+</svg>
