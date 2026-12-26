@@ -416,6 +416,47 @@ const LIBRARY={
  "Panturrilha e core":["Panturrilha em pé","Panturrilha sentado","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
 };
 function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ")}
+// ===== Vídeos de execução: catálogo real (seed 50 + partes) =====
+// Só URLs reais já verificadas (seed.json / exercise-instagram-links.json).
+// Importado/biblioteca casam por nome normalizado, alias PT/EN e typo leve;
+// sem casamento seguro, fica sem vídeo (botão honesto, sem link inventado).
+const VIDEO_CATALOG={"panturrilha em pe na maquina ou smith com step": ["https://www.instagram.com/reel/DLSShOnMrM4/", "@fernandocantarelli_"], "remada curvada pronada": ["https://www.instagram.com/reel/DcgKChBRUkt/", "@zanelato.vitor"], "remada baixa pegada aberta + remada curvada com halteres": ["https://www.instagram.com/reel/DP2R-6vD36W/", "@nagatapersonal"], "serrote": ["https://www.instagram.com/reel/DRm0qnkEffK/", "@matheus.bortoluzzi"], "pulley frente aberto": ["https://www.instagram.com/reel/DOUaI5ngSJD/", "@eupedraooficial"], "pulley frente supinado": ["https://www.instagram.com/reel/DYAqmMoBqP8/", "@nagatapersonal"], "meio terra": ["https://www.instagram.com/reel/De-afJKxKHA/", "@andredoriapowerlifting"], "lombar no banco romano": ["https://www.instagram.com/reel/DHPBdlbRUMt/", "@thiagovarella_"], "abdominal supra na prancha": ["https://www.instagram.com/reel/DVO-x9wD_MN/", "@nagatapersonal"], "abdominal infra na torre": ["https://www.instagram.com/reel/DVqtlHOxJer/", "@nagatapersonal"], "supino inclinado smith ou maquina": ["https://www.instagram.com/reel/DdjsApux7eR/", "@escariao"], "supino reto com halteres": ["https://www.instagram.com/reel/DNS140COdvR/", "@caionsignoretti"], "crucifixo inclinado halteres + supino inclinado halteres + chest press": ["https://www.instagram.com/reel/DY0NWbuO7zP/", "@mauriciomtor"], "supino declinado": ["https://www.instagram.com/reel/DeHdIszO3ia/", "@mauriciomtor"], "voador": ["https://www.instagram.com/reel/DZ57netPeDd/", "@breno.aceti"], "elevacao frontal com halteres": ["https://www.instagram.com/reel/Dale9Dpxc9p/", "@mauriciomtor"], "elevacao lateral sentado com halteres": ["https://www.instagram.com/reel/DfiSvsfypJt/", "@escariao"], "agachamento livre": ["https://www.instagram.com/reel/DbqFB4nxSMQ/", "@brunavilaverde"], "leg 45°": ["https://www.instagram.com/reel/DNN84AbN2LD/", "@nat.villaschi"], "hack machine": ["https://www.instagram.com/reel/DUAyihgjhKC/", "@cavallipersonal"], "cadeira extensora": ["https://www.instagram.com/reel/DHHEG9xxwZF/", "@kaiquerovaloti"], "flexor sentado": ["https://www.instagram.com/reel/DaNpH84AGDq/", "@nat.villaschi"], "adutor + abdutor": ["https://www.instagram.com/reel/Dcb5CAZSDyg/", "@escariao"], "panturrilha sentada": ["https://www.instagram.com/reel/DTi5t8tj4uI/", "@nagatapersonal"], "desenvolvimento sentado com halteres": ["https://www.instagram.com/reel/Dg511LbhTR7/", "@breno.aceti"], "elevacao frontal corda": ["https://www.instagram.com/reel/DbnTP-gR63A/", "@jhessica.personal"], "elevacao lateral": ["https://www.instagram.com/reel/DgfFFdFRZaw/", "@caionsignoretti"], "elevacao lateral unilateral banco 45": ["https://www.instagram.com/reel/DecuZZqRIQy/", "@vinibarqueta"], "elevacao lateral unilateral no cabo": ["https://www.instagram.com/reel/DfADBkUNSuI/", "@nat.villaschi"], "crucifixo invertido cross": ["https://www.instagram.com/reel/Dd1V2ONR5g2/", "@nagatapersonal"], "supino inclinado com halteres": ["https://www.instagram.com/reel/DfMyvrNM3o9/", "@thiagovarella_"], "rosca direta barra em pe": ["https://www.instagram.com/reel/DWEfz5Eh3yI/", "@amandalaupersonal"], "rosca scott na maquina ou no cross": ["https://www.instagram.com/reel/DfuO-ewB5Ed/", "@thiagovarella_"], "rosca direta com halteres no banco 45°": ["https://www.instagram.com/reel/DL7tn7yMilh/", "@laerciorefundini"], "rosca martelo corda": ["https://www.instagram.com/reel/DKCSq4LRXkF/", "@laerciorefundini"], "triceps testa com corda no banco 45": ["https://www.instagram.com/reel/DeK6ieiTKxw/", "@gh.scheuermann"], "triceps corda": ["https://www.instagram.com/reel/DEamG4pRQUv/", "@cavallipersonal"], "triceps frances sentado com halteres": ["https://www.instagram.com/reel/DLpfo2gARZo/", "@nat.villaschi"], "flexor deitado": ["https://www.instagram.com/reel/DgvKOptBH-B/", "@breno.aceti"], "stiff": ["https://www.instagram.com/reel/DadFCVgg4DB/", "@nat.villaschi"], "afundo smith com step": ["https://www.instagram.com/reel/DgbCZewhRp9/", "@thiagovarella_"], "elevacao de quadril": ["https://www.instagram.com/reel/Dga8KftP2Rk/", "@nagatapersonal"], "terra sumo": ["https://www.instagram.com/reel/DgpRpZHz7pC/", "@joicymaromba"], "abdutor": ["https://www.instagram.com/reel/Db8NOi7uvTK/", "@taymilamiranda"], "chest press": ["https://www.instagram.com/reel/DMDZty7xOTV/", "@yumon_eaton"]};
+const VIDEO_ALIASES={"crucifixo inclinado": "crucifixo inclinado halteres + supino inclinado halteres + chest press", "voador / peck deck": "voador", "peck deck": "voador", "remada curvada": "remada curvada pronada", "remada baixa": "remada baixa pegada aberta + remada curvada com halteres", "remada unilateral / serrote": "serrote", "remada unilateral": "serrote", "remada serrote": "serrote", "puxada alta": "pulley frente aberto", "puxada frente": "pulley frente aberto", "lat pulldown": "pulley frente aberto", "desenvolvimento com halteres": "desenvolvimento sentado com halteres", "elevacao frontal": "elevacao frontal com halteres", "elevacao frontal sentado com halteres": "elevacao frontal com halteres", "crucifixo invertido": "crucifixo invertido cross", "rosca direta": "rosca direta barra em pe", "rosca martelo": "rosca martelo corda", "rosca scott": "rosca scott na maquina ou no cross", "triceps frances": "triceps frances sentado com halteres", "triceps testa": "triceps testa com corda no banco 45", "leg press 45°": "leg 45°", "leg press": "leg 45°", "hack squat": "hack machine", "hack": "hack machine", "afundo": "afundo smith com step", "mesa flexora": "flexor deitado", "leg curl": "flexor deitado", "cadeira flexora": "flexor sentado", "elevacao pelvica / hip thrust": "elevacao de quadril", "elevacao pelvica": "elevacao de quadril", "hip thrust": "elevacao de quadril", "cadeira abdutora": "abdutor", "cadeira adutora": "adutor + abdutor", "adutor": "adutor + abdutor", "panturrilha em pe": "panturrilha em pe na maquina ou smith com step", "calf raises": "panturrilha em pe na maquina ou smith com step", "calf raise": "panturrilha em pe na maquina ou smith com step", "panturrilha sentado": "panturrilha sentada", "panturrilha sentada": "panturrilha sentada", "abdominal supra": "abdominal supra na prancha", "abdominal infra": "abdominal infra na torre", "incline dumbbell press": "supino inclinado com halteres", "barbell row": "remada curvada pronada", "squat": "agachamento livre", "lateral raise": "elevacao lateral", "side raise": "elevacao lateral", "overhead press": "desenvolvimento sentado com halteres", "shoulder press": "desenvolvimento sentado com halteres", "desenvolvimento militar": "desenvolvimento sentado com halteres", "bicep curl": "rosca direta barra em pe", "biceps curl": "rosca direta barra em pe", "rosca biceps": "rosca direta barra em pe", "tricep pushdown": "triceps corda", "triceps pushdown": "triceps corda", "triceps pulley": "triceps corda", "remada curvada com barra": "remada curvada pronada", "agachamento": "agachamento livre", "supino inclinado halteres": "supino inclinado com halteres", "supino reto halteres": "supino reto com halteres", "elevacao lateral sentado": "elevacao lateral sentado com halteres", "rosca direta barra": "rosca direta barra em pe", "triceps testa com barra": "triceps testa com corda no banco 45", "flexor": "flexor deitado", "terra sumo": "terra sumo", "rosca banco 45": "rosca direta com halteres no banco 45°", "rosca direta com halteres banco 45": "rosca direta com halteres no banco 45°", "supino inclinado smith": "supino inclinado smith ou maquina", "supino inclinado maquina": "supino inclinado smith ou maquina", "rosca scott maquina": "rosca scott na maquina ou no cross", "triceps frances sentado": "triceps frances sentado com halteres", "desenvolvimento sentado": "desenvolvimento sentado com halteres", "elevacao lateral unilateral": "elevacao lateral unilateral banco 45", "remada baixa pegada aberta": "remada baixa pegada aberta + remada curvada com halteres"};
+function videoForExercise(name){
+ const raw=normalizeName(name).replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+ if(!raw) return null;
+ const candidates=[raw];
+ const first=raw.split(/\+| combinado com | e depois /)[0].trim();
+ if(first&&first!==raw)candidates.push(first);
+ for(const c of candidates){
+  const hit=VIDEO_CATALOG[c]||VIDEO_CATALOG[VIDEO_ALIASES[c]];
+  if(hit)return{url:hit[0],author:hit[1]};
+ }
+ // typo leve / palavra colada: distância pequena contra catálogo+aliases
+ const spaceless=s=>s.replace(/[^a-z0-9]/g,"");
+ const lev=(x,y)=>{const d=Array.from({length:y.length+1},(_,i)=>i);
+  for(let i=1;i<=x.length;i++){let prev=d[0];d[0]=i;
+   for(let j=1;j<=y.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(x[i-1]===y[j-1]?0:1));prev=t;}}
+  return d[y.length];};
+ for(const c of candidates){
+  const target=spaceless(c); if(target.length<6)continue;
+  let best=null,bestD=99;
+  for(const k of [...Object.keys(VIDEO_CATALOG),...Object.keys(VIDEO_ALIASES)]){
+   const dist=lev(target,spaceless(k)); if(dist<bestD){bestD=dist;best=k;}
+  }
+  if(best&&bestD<=Math.max(1,Math.floor(target.length/7))){
+   const hit=VIDEO_CATALOG[best]||VIDEO_CATALOG[VIDEO_ALIASES[best]];
+   if(hit)return{url:hit[0],author:hit[1]};
+  }
+ }
+ return null;
+}
+function withVideo(e){
+ if(safeUrl(e.video_url))return e;
+ const v=videoForExercise(e.name);
+ return v?{...e,video_url:v.url,video_author:v.author}:e;
+}
+
 // Casamento log↔exercício: por KEY quando os dois têm key (o nome do log
 // pode divergir do nome do exercício — ex.: exercício "Supino inclinado
 // smith ou máquina" × log "Supino inclinado smith", mesma key). Sem key
@@ -797,7 +838,7 @@ function reviewHTML(manual=false){
    ${draftWorkouts.length>1?`<button class="icon-btn" data-remove-workout="${wi}" type="button" aria-label="Remover treino">×</button>`:""}</div>
    ${w.exercises.map((ex,ei)=>`<div class="draft-ex">
      <input maxlength="110" data-ex="${wi}:${ei}:name" value="${esc(ex.name)}" placeholder="Exercício" aria-label="Nome do exercício">
-     <div class="draft-fields">
+     <p class="small muted">${videoForExercise(ex.name)?"Vídeo de execução reconhecido ✓":"Sem vídeo cadastrado para este exercício."}</p><div class="draft-fields">
       <input maxlength="60" data-ex="${wi}:${ei}:sets_reps" value="${esc(ex.sets_reps)}" placeholder="Séries x reps">
       <input maxlength="30" data-ex="${wi}:${ei}:rest" value="${esc(ex.rest)}" placeholder="Descanso">
       <input maxlength="90" data-ex="${wi}:${ei}:technique" value="${esc(ex.technique)}" placeholder="Técnica">
@@ -830,7 +871,7 @@ function setDraftFromParsed(parsed,source){
 async function saveDraft(){ if(busy)return; busy=true; try{await saveDraftInner()}finally{busy=false} }
 async function saveDraftInner(){
  syncDraftFromInputs();
- draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeUrl(e.video_url),video_author:clamp(e.video_author,60)})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeUrl(e.video_url)||(videoForExercise(e.name)?.url||""),video_author:clamp(e.video_author,60)||(videoForExercise(e.name)?.author||"")})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
  if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
@@ -929,7 +970,7 @@ function bindOnboarding(){
   syncDraftFromInputs(); const workout=draftWorkouts.find(w=>w.letter===manualLetter)||draftWorkouts[0];
   if(workout.exercises.length>=40){onboardingMessage="Máximo de 40 exercícios por treino.";render();return}
   if(!workout.exercises.some(e=>normalizeName(e.name)===normalizeName(b.dataset.libraryEx)))
-   workout.exercises.push({name:b.dataset.libraryEx,sets_reps:"3x10-12",rest:"60s",technique:""});
+   workout.exercises.push(withVideo({name:b.dataset.libraryEx,sets_reps:"3x10-12",rest:"60s",technique:""}));
   render();
  }));
  $("#saveDraft")?.addEventListener("click",saveDraft);
@@ -1082,7 +1123,7 @@ function exerciseDetailHTML(ex){
     </div>
     ${bodyMapCardHTML(ex)}
     <div class="card"><h2>Execução</h2>
-      ${safeUrl(ex.video_url)?`<div class="row video-row"><a class="video big" href="${esc(safeUrl(ex.video_url))}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(safeUrl(ex.video_url))}" type="button">Copiar link</button></div>
+      ${safeUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||videoForExercise(ex.name)?.author||"")}</a><button class="ghost" data-copy-video="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
       <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
       ${partVideosHTML(ex)}
     </div>
