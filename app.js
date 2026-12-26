@@ -240,6 +240,7 @@ function renderDrawer(){
      <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar":"Demo local")}</span><span class="drawer-chev">›</span></button>
+     ${user?`<button class="drawer-item" id="drawerApprovePairing" type="button"><span class="drawer-ico">✓</span><span class="drawer-label">Aprovar código do app<small>Entrar no app da tela principal</small></span><span class="drawer-chev">›</span></button>`:""}
      <button class="drawer-item" id="drawerInstall" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="drawer-label">Adicionar à tela principal<small>iPhone e Android, passo a passo</small></span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
    </div>`;
@@ -255,6 +256,7 @@ function renderDrawer(){
   $("#drawerSettings").addEventListener("click",()=>{closeDrawer();openSettings();});
   $("#drawerAuth").addEventListener("click",()=>{closeDrawer();$("#authBtn").click();});
   $("#drawerInstall").addEventListener("click",()=>{closeDrawer();openInstallHelp();});
+  $("#drawerApprovePairing")?.addEventListener("click",()=>{closeDrawer();openApprovePairing();});
 }
 function onAvatarChosen(ev){
   const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(!file) return;
@@ -1322,7 +1324,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
    <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
   </div>
-  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.${isStandaloneApp()&&isIOSDevice()?" Aqui no app da tela principal, entre com o código por e-mail: o Google pode abrir fora do app e a entrada não volta pra cá.":""}</p><div class="row login-row"><button class="${isStandaloneApp()&&isIOSDevice()?"ghost":"primary"}" id="onboardLogin" type="button">Entrar com Google</button><button class="${isStandaloneApp()&&isIOSDevice()?"primary":"ghost"}" id="onboardEmailLogin" type="button">Entrar com código por e-mail</button></div></div>`:""}`;
+  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.${isStandaloneApp()?" Aqui no app da tela principal, aprove um código no Safari já logado com Google e a entrada volta pra cá.":""}</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">${isStandaloneApp()?"Entrar aprovando no Safari":"Entrar com Google"}</button><button class="ghost" id="onboardEmailLogin" type="button">${isStandaloneApp()?"Outras formas de entrar":"Entrar com código por e-mail"}</button></div></div>`:""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
   <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto para ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
@@ -2124,8 +2126,9 @@ function bindTimer(){
 // ===== Login =====
 // No iPhone, o app da tela principal (standalone) tem armazenamento separado
 // do Safari: o login com Google volta pelo Safari e a sessão não entra aqui.
-// Por isso existe o código por e-mail, que entra sem sair do app. Use o
-// mesmo e-mail da conta Google para cair na mesma conta e trazer os dados.
+// Por isso existe o pareamento: o app gera um código, a pessoa aprova no
+// Safari já logado com Google e a sessão real volta pra cá. O código por
+// e-mail ficou como caminho secundário recolhido.
 function isStandaloneApp(){
   return (window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
 }
@@ -2145,18 +2148,178 @@ function otpErrorMessage(error,fallback){
     return "Sem conexão agora. Confira a internet e tente de novo.";
   return fallback+(msg?" ("+msg+")":"");
 }
+
+// Pareamento app da tela principal <-> Safari logado: o app gera um código
+// curto, a pessoa aprova no Safari (onde o Google já está logado) e a sessão
+// real volta pra cá pela Edge Function. O segredo de espera fica só neste
+// aparelho; no banco vai só o hash. Código vale 10 minutos, resgate único.
+let pairingTimer=null, pairingTicking=false, approveUrlHandled="";
+function pairingStored(){
+  try{
+    const v=JSON.parse(localStorage.getItem("tga-login-pairing")||"null");
+    if(v&&v.id&&v.secret&&v.code&&Number(v.expiresAt)>Date.now())return v;
+  }catch(e){}
+  return null;
+}
+function pairingClear(){
+  try{localStorage.removeItem("tga-login-pairing")}catch(e){}
+  if(pairingTimer){clearInterval(pairingTimer);pairingTimer=null;}
+}
+async function sha256HexClient(text){
+  const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+function pairingPaint(message,isError){
+  const st=$("#pairStatus"); if(st){st.textContent=message||"";st.classList.toggle("is-error",!!isError);}
+  const stored=pairingStored();
+  const box=$("#pairCodeBox"), create=$("#pairCreate"), cancel=$("#pairCancel"), open=$("#pairOpenSafari");
+  if(box)box.hidden=!stored;
+  if(create){create.hidden=!!stored;create.disabled=false;create.textContent="Gerar código";}
+  if(cancel)cancel.hidden=!stored;
+  if(stored){
+    const codeEl=$("#pairCode");
+    if(codeEl)codeEl.textContent=stored.code.slice(0,3)+"-"+stored.code.slice(3);
+    if(open)open.href="https://tgafit.vercel.app/?aprovar="+encodeURIComponent(stored.code);
+    const left=Math.max(0,Math.round((Number(stored.expiresAt)-Date.now())/1000));
+    const exp=$("#pairExpires");
+    if(exp)exp.textContent="Vale por mais "+Math.floor(left/60)+"min"+String(left%60).padStart(2,"0")+"s.";
+  }
+}
+async function pairingTick(){
+  if(pairingTicking||user)return;
+  const stored=pairingStored();
+  if(!stored){pairingClear();return;}
+  pairingTicking=true;
+  try{
+    const res=await fetch(CFG.SUPABASE_URL+"/functions/v1/tga-login-pairing",{
+      method:"POST",
+      headers:{"apikey":CFG.SUPABASE_ANON_KEY,"Content-Type":"application/json"},
+      body:JSON.stringify({id:stored.id,wait_secret:stored.secret})
+    });
+    const data=await res.json().catch(()=>null);
+    if(data&&data.status==="pending"){
+      pairingPaint("Aguardando aprovação no Safari… pode voltar pra cá depois de aprovar, a entrada acontece sozinha.");
+    }else if(data&&data.status==="approved"&&data.token_hash){
+      pairingPaint("Aprovado! Entrando…");
+      const {data:session,error}=await sb.auth.verifyOtp({token_hash:data.token_hash,type:"magiclink"});
+      if(error||!session||!session.session)throw new Error("sessão não criada");
+      pairingClear(); closeModal();
+      showBanner("✓ Você entrou. Seus dados estão na sua conta.",true);
+    }else if(data&&(data.status==="expired"||data.status==="used"||data.status==="invalid")){
+      pairingClear();
+      pairingPaint("Esse código venceu ou já foi usado. Gere um código novo.",true);
+    }else{
+      pairingPaint("Sem resposta agora — continuo tentando. Confira a internet.",true);
+    }
+  }catch(e){
+    if(user){pairingClear();return;}
+    pairingPaint("Sem resposta agora — continuo tentando. Confira a internet.",true);
+  }finally{pairingTicking=false;}
+}
+function startPairingPoll(){
+  if(!pairingStored())return;
+  pairingTick();
+  if(!pairingTimer)pairingTimer=setInterval(pairingTick,2500);
+}
+async function createPairing(){
+  const create=$("#pairCreate");
+  if(create){create.disabled=true;create.textContent="Gerando…";}
+  try{
+    const bytes=new Uint8Array(32); crypto.getRandomValues(bytes);
+    const secret=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    const hash=await sha256HexClient(secret);
+    const {data,error}=await sb.rpc("tga_create_login_pairing",{p_wait_secret_hash:hash});
+    if(error)throw error;
+    localStorage.setItem("tga-login-pairing",JSON.stringify({
+      id:data.id,secret,code:data.code,expiresAt:Date.parse(data.expires_at)}));
+    pairingPaint("Código gerado. Agora aprove ele no Safari.");
+    startPairingPoll();
+  }catch(e){
+    pairingPaint("Não consegui gerar o código agora. Confira a internet e tente de novo.",true);
+  }
+}
+function openApprovePairing(prefill){
+  if(!sb)return;
+  if(!user){openLoginModal();return;}
+  showModal("Aprovar código do app",`
+   <p class="small muted">Digite o código que aparece no app da tela principal. Ao aprovar, o app entra <strong>na sua conta</strong> (${esc(user.email||"sua conta")}) com seus dados.</p>
+   <form id="approvePairForm" novalidate>
+     <label class="field-label" for="approvePairCode">Código do app</label>
+     <input id="approvePairCode" class="login-input login-code pair-approve-input" type="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABC-123" maxlength="7" value="${esc(prefill||"")}" required>
+     <button class="primary wide login-submit" id="approvePairSubmit" type="submit">Aprovar e liberar o app</button>
+   </form>
+   <p class="small login-status" id="approvePairStatus" role="status" aria-live="polite"></p>`);
+  const input=$("#approvePairCode"), status=$("#approvePairStatus"), submit=$("#approvePairSubmit");
+  input.addEventListener("input",()=>{
+    let v=input.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
+    input.value=v.length>3?v.slice(0,3)+"-"+v.slice(3):v;
+  });
+  input.dispatchEvent(new Event("input"));
+  setTimeout(()=>{try{input.focus({preventScroll:true})}catch(e){}},60);
+  $("#approvePairForm").addEventListener("submit",async e=>{
+    e.preventDefault();
+    const code=input.value.replace(/[^A-Z0-9]/gi,"").toUpperCase();
+    if(code.length!==6){status.textContent="Digite o código completo de 6 caracteres.";status.classList.add("is-error");input.focus();return;}
+    submit.disabled=true; submit.textContent="Aprovando…";
+    status.classList.remove("is-error"); status.textContent="Aprovando…";
+    try{
+      const {error}=await sb.rpc("tga_approve_login_pairing",{p_code:code});
+      if(error)throw error;
+      try{const u=new URL(location.href);u.searchParams.delete("aprovar");history.replaceState(null,"",u.pathname+u.search+u.hash);}catch(_){}
+      status.textContent="✓ Aprovado! Volte ao app da tela principal — ele entra sozinho em alguns segundos.";
+      submit.textContent="Aprovado ✓";
+    }catch(error){
+      const msg=String((error&&error.message)||"");
+      status.textContent=/muitas tentativas/i.test(msg)
+        ?"Muitas tentativas seguidas. Espere alguns minutos e gere um código novo no app."
+        :/entre na sua conta/i.test(msg)
+          ?"Entre na sua conta primeiro e tente de novo."
+          :"Código inválido ou vencido. Confira o código no app ou gere um novo lá.";
+      status.classList.add("is-error");
+      submit.disabled=false; submit.textContent="Aprovar e liberar o app";
+      input.select();
+    }
+  });
+}
+function maybeOpenApproveFromUrl(){
+  try{
+    const code=(new URLSearchParams(location.search).get("aprovar")||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);
+    if(!code||code===approveUrlHandled)return;
+    if(user){approveUrlHandled=code;openApprovePairing(code);}
+  }catch(e){}
+}
+
 function openLoginModal(){
   if(!sb){showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho.");return}
   if(user)return;
   const standaloneIOS=isStandaloneApp()&&isIOSDevice();
+  const standalone=isStandaloneApp();
   let pendingEmail="", pendingAt=0;
   try{const saved=JSON.parse(localStorage.getItem("tga-otp-pending")||"null");
     if(saved&&saved.email&&Date.now()-Number(saved.at||0)<15*60*1000){pendingEmail=String(saved.email);pendingAt=Number(saved.at);}
   }catch(e){}
+  const pairingSection=`
+   <section class="login-option is-recommended">
+     <h3>Entrar aprovando no Safari <span class="install-badge">recomendado aqui</span></h3>
+     <ol class="howto-steps pair-steps">
+       <li>Gere o código aqui no app.</li>
+       <li>Abra o <strong>tgafit.vercel.app no Safari</strong> e entre com Google (se já estiver logado, melhor ainda).</li>
+       <li>No menu lateral do Safari, toque em <strong>“Aprovar código do app”</strong> e digite o código.</li>
+       <li>Volte pra cá: a entrada acontece sozinha e seus dados aparecem.</li>
+     </ol>
+     <div id="pairCodeBox" class="pair-code-box" hidden>
+       <div class="pair-code" id="pairCode" aria-label="Código de aprovação">---</div>
+       <div class="small muted" id="pairExpires"></div>
+       <a class="primary wide login-submit pair-open" id="pairOpenSafari" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir no Safari para aprovar</a>
+     </div>
+     <button class="primary wide login-submit" id="pairCreate" type="button">Gerar código</button>
+     <button class="ghost wide login-submit" id="pairCancel" type="button" hidden>Cancelar código</button>
+     <p class="small login-status" id="pairStatus" role="status" aria-live="polite"></p>
+   </section>`;
   const emailSection=`
-   <section class="login-option${standaloneIOS?" is-recommended":""}">
-     <h3>Entrar com código por e-mail ${standaloneIOS?'<span class="install-badge">recomendado aqui</span>':""}</h3>
-     <p class="small muted">A gente manda um código pro seu e-mail e você digita aqui, sem sair do app. Use o <strong>mesmo e-mail da sua conta</strong> (o do Google, se já treina aqui) para trazer seus dados.</p>
+   <details class="login-option login-details">
+     <summary>Entrar com código por e-mail</summary>
+     <p class="small muted">A gente manda um código pro seu e-mail e você digita aqui, sem sair do app. Use o <strong>mesmo e-mail da sua conta</strong>. Atenção: dependendo do e-mail, pode chegar um link em vez de código — nesse caso prefira aprovar no Safari.</p>
      <form id="otpEmailForm" novalidate>
        <label class="field-label" for="otpEmail">Seu e-mail</label>
        <input id="otpEmail" class="login-input" type="email" name="email" autocomplete="email" inputmode="email" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="voce@exemplo.com" value="${esc(pendingEmail)}" required>
@@ -2173,19 +2336,24 @@ function openLoginModal(){
        </div>
      </form>
      <p class="small login-status" id="otpStatus" role="status" aria-live="polite"></p>
-   </section>`;
+   </details>`;
   const googleSection=`
    <section class="login-option">
      <h3>Entrar com Google</h3>
      ${standaloneIOS
-       ?`<p class="small muted">Aqui no app da tela principal, o Google pode abrir <strong>fora do app</strong> (no Safari) e a entrada não volta pra cá — foi por isso que seus dados podem não ter aparecido. Prefira o código por e-mail acima.</p>`
+       ?`<p class="small muted">Aqui no app da tela principal, o Google abre <strong>fora do app</strong> (no Safari) e a entrada não volta pra cá — foi por isso que seus dados podem não ter aparecido. Use “Entrar aprovando no Safari” acima: você loga no Google lá e a entrada vem pra cá.</p>`
        :`<p class="small muted">Um toque e pronto, usando sua conta Google.</p>`}
      <button class="${standaloneIOS?"ghost":"primary"} wide login-submit" id="loginGoogle" type="button">Entrar com Google</button>
    </section>`;
   showModal("Entrar no TGA Fit",`
-   ${standaloneIOS?`<p class="small"><strong>Você está no app da tela principal.</strong> Entre com o código por e-mail para a sessão ficar aqui dentro e seus dados aparecerem.</p>`:""}
-   ${standaloneIOS?emailSection+googleSection:googleSection+emailSection}`);
+   ${standalone?`<p class="small"><strong>Você está no app da tela principal.</strong> Aprove um código no Safari já logado com Google e a sessão fica aqui dentro, com seus dados.</p>`:""}
+   ${standalone?pairingSection+googleSection+emailSection:googleSection+emailSection}`);
   const status=$("#otpStatus"), emailForm=$("#otpEmailForm"), codeForm=$("#otpCodeForm");
+  if(standalone){
+    $("#pairCreate")?.addEventListener("click",createPairing);
+    $("#pairCancel")?.addEventListener("click",()=>{pairingClear();pairingPaint("Código cancelado. Gere um novo quando quiser.");});
+    if(pairingStored()){pairingPaint("Aguardando aprovação no Safari…");startPairingPoll();}
+  }
   const emailInput=$("#otpEmail"), codeInput=$("#otpCode");
   const sendBtn=$("#otpSend"), verifyBtn=$("#otpVerify"), resendBtn=$("#otpResend");
   let currentEmail=pendingEmail, sending=false, verifying=false, cooldownTimer=null;
@@ -2285,7 +2453,7 @@ function openLoginModal(){
   $("#loginGoogle").addEventListener("click",async e=>{
     const btn=e.currentTarget; if(btn.disabled)return; btn.disabled=true;
     try{
-      const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
+      const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname+location.search}});
       if(error){setStatus("Não consegui abrir o login com Google: "+error.message,true);btn.disabled=false;}
     }catch(error){
       setStatus(otpErrorMessage(error,"Erro no login com Google."),true); btn.disabled=false;
@@ -2296,7 +2464,7 @@ function openLoginModal(){
     setStatus("Você já pediu um código para "+pendingEmail+". Digite ele aqui ou reenvie.");
     startCooldown(60-(Date.now()-pendingAt)/1000);
   }else{
-    setTimeout(()=>{try{(standaloneIOS?emailInput:$("#loginGoogle")).focus({preventScroll:true})}catch(e){}},60);
+    setTimeout(()=>{try{(standalone?($("#pairCreate")||emailInput):$("#loginGoogle")).focus({preventScroll:true})}catch(e){}},60);
   }
 }
 
@@ -2311,10 +2479,12 @@ async function bindAuth(){
   user=data.session?data.session.user:null;
   btn.textContent=user?"Sair":"Entrar";
   refreshAiConnection();
+  if(user){pairingClear();maybeOpenApproveFromUrl();}
+  else if(pairingStored())startPairingPoll();
   btn.addEventListener("click",async()=>{
     if(btn.disabled)return; btn.disabled=true;
     try{
-      if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
+      if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs","tga-login-pairing",
         accountKey("tga-workout-history"),accountKey("tga-current-workout"),accountKey("tga-2month-dismissed")]
         .forEach(k=>localStorage.removeItem(k))}catch(e){} await sb.auth.signOut(); location.reload(); }
       else { openLoginModal(); }
@@ -2325,7 +2495,7 @@ async function bindAuth(){
     const was=user; user=session?session.user:null;
     btn.textContent=user?"Sair":"Entrar";
     refreshAiConnection();
-    if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
+    if(user && !was){ pairingClear(); await loadProfile(); await loadFromSupabase(); render(); maybeOpenApproveFromUrl(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
       workoutHistoryCache=null;workoutHistoryFromDb=false;tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
       try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
