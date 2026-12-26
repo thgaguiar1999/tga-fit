@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+seed.json
+importa-*.sql
+*.local.json
+.DS_Store
