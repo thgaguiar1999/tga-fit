@@ -1139,6 +1139,33 @@ function nextSetNumber(ex){
     .map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0);
   return nums.length?Math.max(...nums)+1:1;
 }
+function prescribedSets(ex){
+  const s=String(ex&&ex.sets_reps||"").trim(); if(!s) return 0;
+  const seg=s.split("·").map(p=>p.trim()).filter(Boolean);
+  if(seg.length>1){
+    const heads=seg.map(p=>{const m=p.match(/^(\d{1,2})\s*[x×]/i);return m?Number(m[1]):0});
+    if(heads.every(n=>n>0)) return Math.min(20,heads.reduce((a,b)=>a+b,0));
+  }
+  const m=s.match(/(\d{1,2})\s*[x×]/i)||s.match(/(\d{1,2})\s*s[ée]ries/i);
+  const n=m?Number(m[1]):0;
+  return n>0&&n<=20?n:0;
+}
+function doneSetNumbers(ex){
+  return new Set(logs.filter(l=>l.date===todayISO()&&logMatchesExercise(l,ex))
+    .map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
+}
+function setProgressHTML(ex,nocount){
+  const current=nextSetNumber(ex), done=doneSetNumbers(ex), prescribed=prescribedSets(ex);
+  const total=Math.max(prescribed,current,...done);
+  const squares=Array.from({length:total},(_,i)=>i+1).map(n=>
+    `<span class="set-square${done.has(n)?" done":n===current&&!nocount?" current":""}" aria-hidden="true">${done.has(n)?"✓":n}</span>`).join("");
+  const label=nocount?`Série <b class="set-num">—</b>`
+    :prescribed?`Série <b class="set-num">${current}</b> de ${prescribed}${current>prescribed?" (extra)":""}`
+    :`Série <b class="set-num">${current}</b>`;
+  const doneCount=[...done].filter(n=>!prescribed||n<=prescribed).length;
+  const aria=nocount?"Registro sem contar série":`Série ${current}${prescribed?" de "+prescribed:""}, ${doneCount} feita${doneCount===1?"":"s"} hoje`;
+  return `<span class="set-label">${label}</span><span class="set-squares" role="img" aria-label="${esc(aria)}">${squares}</span>${ex.sets_reps?`<span class="set-prescription">${esc(ex.sets_reps)}</span>`:""}`;
+}
 function bindExerciseActions(scope){
  bindTechniques(scope); bindChart(scope); bindBodyMapParts(scope);
  scope.querySelectorAll("[data-delete-day]").forEach(btn=>btn.addEventListener("click",async()=>{
@@ -1171,8 +1198,8 @@ function bindExerciseActions(scope){
    const slot=document.getElementById("reg-"+CSS.escape(ex.name));
    const formOpen=!!(slot&&slot.querySelector("form"));
    await saveSet(ex,Number(lastLoadFor(ex)),"",null,false,formOpen?{onSaved:({label,load:savedLoad})=>{
-     const numEl=slot.querySelector(".set-num"), ncEl=slot.querySelector("input[name=nocount]"), fb=slot.querySelector(".save-feedback");
-     if(ncEl)ncEl.checked=false; if(numEl)numEl.textContent=String(nextSetNumber(ex));
+     const ncEl=slot.querySelector("input[name=nocount]"), fb=slot.querySelector(".save-feedback"), prog=slot.querySelector(".set-progress");
+     if(ncEl)ncEl.checked=false; if(prog)prog.innerHTML=setProgressHTML(ex,false);
      if(fb)fb.textContent=`✓ Série ${label} registrada · ${savedLoad} kg.`;
    }}:undefined);
   }finally{btn.disabled=false}
@@ -1181,39 +1208,76 @@ function bindExerciseActions(scope){
     const ex=exercises.find(e=>e.name===btn.dataset.register); if(!ex) return;
     const slot=document.getElementById("reg-"+CSS.escape(ex.name));
     if(slot.innerHTML){ slot.innerHTML=""; return; }
-    slot.innerHTML=`<form class="form">
-      <input name="load" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Carga (kg) ex.: 42,5" required aria-label="Carga em kg">
+    slot.innerHTML=`<form class="form set-form" novalidate>
+      <div class="set-box">
+        <div class="set-progress">${setProgressHTML(ex,false)}</div>
+        <div class="set-row"><span class="set-hint">Finalize cada série para avançar.</span>
+        <label class="nocount"><span>Não contar</span><input name="nocount" type="checkbox" role="switch" aria-label="Não contar esta série"><span class="switch" aria-hidden="true"></span></label></div>
+      </div>
+      <input name="load" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Carga (kg) ex.: 42,5" aria-label="Carga em kg">
       <input name="reps" type="text" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="Reps (ex.: 10)" aria-label="Repetições">
-      <div class="set-row"><span class="set-label">Série <b class="set-num">${nextSetNumber(ex)}</b></span>
-      <label class="nocount"><span>Não contar</span><input name="nocount" type="checkbox" role="switch" aria-label="Não contar esta série"><span class="switch" aria-hidden="true"></span></label></div>
-      <button class="primary" type="submit">Salvar série de hoje</button>
+      <div class="set-actions">
+        <button class="primary" type="submit">Finalizar série</button>
+        <button class="ghost" type="button" data-finish-register>Finalizar registro</button>
+      </div>
       <p class="small save-feedback" aria-live="polite"></p>
     </form>`;
-    if(!REDUCED)try{ slot.querySelector("form").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.32,.72,0,1)"}); }catch(e){}
-    const nc=slot.querySelector("input[name=nocount]"), numEl=slot.querySelector(".set-num");
-    nc?.addEventListener("change",()=>{ if(numEl) numEl.textContent=nc.checked?"—":String(nextSetNumber(ex)); });
-    slot.querySelector("input[name=load]")?.focus({preventScroll:true});
-    slot.querySelector("form").addEventListener("submit",async ev=>{
+    const form=slot.querySelector("form"), nc=form.querySelector("input[name=nocount]"),
+      prog=form.querySelector(".set-progress"), fb=form.querySelector(".save-feedback"),
+      loadInput=form.querySelector("input[name=load]"), repsInput=form.querySelector("input[name=reps]"),
+      submitBtn=form.querySelector("button[type=submit]"), finishBtn=form.querySelector("[data-finish-register]");
+    form.dataset.savedSnapshot=JSON.stringify(["",""]);
+    if(!REDUCED)try{ form.animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.32,.72,0,1)"}); }catch(e){}
+    const refreshProgress=()=>{ prog.innerHTML=setProgressHTML(ex,!!nc.checked); };
+    const typedUnsaved=()=>{
+      const cur=[loadInput.value.trim(),repsInput.value.trim()];
+      if(!cur[0]&&!cur[1]) return false;
+      try{ return JSON.stringify(cur)!==form.dataset.savedSnapshot; }catch(e){ return true; }
+    };
+    const resetDiscard=()=>{ delete form.dataset.confirmDiscard; finishBtn.textContent="Finalizar registro"; };
+    [loadInput,repsInput].forEach(el=>el.addEventListener("input",resetDiscard));
+    nc.addEventListener("change",()=>{ refreshProgress(); resetDiscard(); });
+    loadInput.focus({preventScroll:true});
+    finishBtn.addEventListener("click",()=>{
+      if(finishBtn.disabled||submitBtn.disabled||form.dataset.saving||busy) return;
+      if(typedUnsaved()&&!form.dataset.confirmDiscard){
+        form.dataset.confirmDiscard="1"; finishBtn.textContent="Descartar e finalizar";
+        fb.textContent="Você digitou uma série ainda não salva. Toque em Finalizar série para salvar, ou em Descartar e finalizar para sair sem ela.";
+        finishBtn.focus({preventScroll:true}); return;
+      }
+      const discarded=typedUnsaved();
+      const done=doneSetNumbers(ex).size, prescribed=prescribedSets(ex);
+      const summary=prescribed?`${Math.min(done,prescribed)} de ${prescribed} séries`
+        :done?`${done} ${done===1?"série":"séries"} hoje`:"nenhuma série contada hoje";
+      finishBtn.disabled=true; submitBtn.disabled=true;
+      transitionTo(()=>{
+        if(workouts.some(w=>w.letter===ex.workout)) tab=ex.workout;
+        detailExercise=null; render(); window.scrollTo({top:0});
+      });
+      showBanner(`✓ Registro finalizado: ${esc(ex.name)} · ${summary}.${discarded?" Série digitada descartada.":""}`,true);
+    });
+    form.addEventListener("submit",async ev=>{
       ev.preventDefault();
-      const form=ev.target, btn=form.querySelector("button[type=submit]");
-      if(btn.disabled||form.dataset.saving) return; btn.disabled=true; form.dataset.saving="1";
+      if(submitBtn.disabled||form.dataset.saving||busy) return;
+      submitBtn.disabled=true; finishBtn.disabled=true; form.dataset.saving="1"; resetDiscard();
       const f=new FormData(form);
       const raw=String(f.get("load")||"").trim().replace(/\s/g,"").replace(",",".");
       const load=/^\d+(\.\d{1,2})?$/.test(raw)?Number(raw):NaN;
       try{
         await saveSet(ex,load,String(f.get("reps")||""),f.get("nocount")?"—":null,false,{onSaved:({label,load:savedLoad,previousPR})=>{
-          // Mantém o menu aberto: só avança o número, reseta o toggle e dá feedback curto.
-          if(nc) nc.checked=false;
-          if(numEl){ numEl.textContent=String(nextSetNumber(ex));
-            if(!REDUCED)try{numEl.animate([{opacity:.3,transform:"translateY(4px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){} }
-          const fb=form.querySelector(".save-feedback");
-          if(fb) fb.textContent=(previousPR&&savedLoad>previousPR)?`✓ Novo recorde: ${savedLoad} kg. Série ${nextSetNumber(ex)} pronta.`
-            :label==="—"?`✓ Registrado sem contar. Série ${nextSetNumber(ex)} pronta.`
+          // Finalizar série: salva, avança o quadrado e mantém o registro aberto.
+          nc.checked=false; repsInput.value="";
+          form.dataset.savedSnapshot=JSON.stringify([loadInput.value.trim(),""]);
+          refreshProgress();
+          if(!REDUCED)try{prog.animate([{opacity:.35,transform:"translateY(4px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){}
+          const prescribed=prescribedSets(ex), current=nextSetNumber(ex);
+          fb.textContent=(previousPR&&savedLoad>previousPR)?`✓ Novo recorde: ${savedLoad} kg. Série ${current} pronta.`
+            :label==="—"?`✓ Registrado sem contar. Série ${current} pronta.`
+            :prescribed&&Number(label)>=prescribed?`✓ Série ${label} de ${prescribed} registrada · ${savedLoad} kg. Prescrição completa — finalize o registro quando quiser.`
             :`✓ Série ${label} registrada · ${savedLoad} kg.`;
-          const repsInput=form.querySelector("input[name=reps]"); if(repsInput) repsInput.value="";
-          const loadInput=form.querySelector("input[name=load]"); loadInput?.focus({preventScroll:true}); loadInput?.select?.();
+          loadInput.focus({preventScroll:true}); loadInput.select?.();
         }});
-      }finally{ btn.disabled=false; delete form.dataset.saving; }
+      }finally{ submitBtn.disabled=false; finishBtn.disabled=false; delete form.dataset.saving; }
     });
   }));
 }
