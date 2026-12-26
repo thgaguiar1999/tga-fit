@@ -37,13 +37,15 @@
     return null;
   }
   function extractSets(text) {
+    let inv = text.match(/\b(\d{1,3}\s*[-–—/]\s*\d{1,3})\s*x\s*(\d{1,2})\b/i);
+    if (inv && Number(inv[2]) <= 20) return { value: `${inv[2]}x${inv[1].replace(/\s+/g, "").replace("/", "-")}`, match: inv[0] };
     let m = text.match(/\b(\d{1,2})\s*(?:s[eé]ries?|sets?)\s*(?:de|x|por)?\s*(\d{1,3}(?:\s*(?:[-–—/]|\ba\b)\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es?)?/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace(/a/i,"-")}`, match: m[0] };
     // Progressão completa: 4x15-20, 10-15, 8-12, 6-10 + 2 drops
     m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?(?:\s*,\s*(?:\d{1,2}\s*x\s*)?\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?)+)(\s*\+\s*\d*\s*(?:drops?(?:\s*sets?)?|rest\s*pause))?/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace(/,/g, ", ")}${m[3] ? " " + clean(m[3]) : ""}`, match: m[0] };
     m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?|RM|m[aá]x(?:imo)?|falha)(\s*\+\s*\d*\s*drops?(?:\s*sets?)?)?\b/i);
-    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}${m[3] ? " " + clean(m[3]) : ""}`, match: m[0] };
+    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace("/", "-")}${m[3] ? " " + clean(m[3]) : ""}`, match: m[0] };
     m = text.match(/\b(\d{1,2})\s+(\d{1,3}\s*[-–—]\s*\d{1,3})\b/) || text.match(/\s(\d{1,2})\s+(\d{1,3})\s+(?:\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*$/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
     m = text.match(/\b(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es)\b/i);
@@ -94,7 +96,7 @@
     name = clean(name)
       .replace(/^(exerc[ií]cio|nome)\s*:\s*/i, "")
       .replace(/\s+\d{1,2}\s*x\s*.*$/i, "")
-      .replace(/[\s\-–—:;,]+$/g, "");
+      .replace(/[\s\-–—:;,/]+$/g, "");
 
     if (!name || name.length < 3 || name.length > 110) return null;
     if (!/[A-Za-zÀ-ÿ]{3,}/.test(name)) return null; // nome só de número não é exercício
