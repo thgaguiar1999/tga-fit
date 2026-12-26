@@ -29,32 +29,21 @@ function countUp(el,target,dur=900,fmt){
     if(p<1) requestAnimationFrame(frame);
   })(t0);
 }
-// Motor moderno: View Transitions API (Safari 18+/Chrome) com fallback direto.
-let vtBusy=false;
-function transitionTo(fn){
-  if(REDUCED || vtBusy || !document.startViewTransition){ fn(); return; }
-  vtBusy=true;
-  try{
-    const vt=document.startViewTransition(()=>{ fn(); });
-    vt.finished.catch(()=>{}).finally(()=>{vtBusy=false});
-  }catch(e){ vtBusy=false; fn(); }
-}
+// Troca de aba/tela: UM movimento só (CSS .view + cascata curta dos cartões).
+// Sem View Transitions: o snapshot de tela inteira custava um frame inteiro
+// no iPhone e, somado à cascata, virava o "segundo balanço"/mini travada.
+function transitionTo(fn){ fn(); }
 // WAAPI: cascata visível dos cartões/itens da tela que acabou de renderizar.
 function animateIn(scope){
   if(REDUCED || !scope || !scope.querySelectorAll) return;
-  const items=scope.querySelectorAll(".view>.card,.view>.hero,.ex-item,.onboard-card,.pr-button,.next-ex-list li,.logline");
-  items.forEach((el,i)=>{
-    try{ el.animate(
-      [{opacity:0,transform:"translateY(26px) scale(.986)"},{opacity:1,transform:"none"}],
-      {duration:560,delay:Math.min(i*65,390),easing:"cubic-bezier(.05,.7,.1,1)",fill:"backwards"}
-    ); }catch(e){}
-  });
+  // Cartões/itens: só a cascata CSS (420ms, delay teto 140ms). Nada de WAAPI
+  // por cima nos mesmos elementos — era o segundo balanço.
   // gráfico se desenhando de verdade (SVG + WAAPI)
   scope.querySelectorAll(".chart-line").forEach(line=>{
     const draw=()=>{ try{
       line.style.strokeDasharray="1"; line.style.strokeDashoffset="1";
       line.animate([{strokeDashoffset:1},{strokeDashoffset:0}],
-        {duration:1150,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"});
+        {duration:900,easing:"cubic-bezier(.4,0,.2,1)",fill:"forwards"});
     }catch(e){} };
     if("IntersectionObserver" in window){
       line.style.strokeDasharray="1"; line.style.strokeDashoffset="1";
@@ -63,12 +52,12 @@ function animateIn(scope){
     } else draw();
   });
   scope.querySelectorAll(".chart-dot").forEach((d,i)=>{
-    try{ d.animate([{transform:"scale(0)"},{transform:"scale(1.35)"},{transform:"scale(1)"}],
-      {duration:460,delay:320+Math.min(i*70,500),easing:"cubic-bezier(.22,1.18,.36,1)",fill:"backwards"}); }catch(e){}
+    try{ d.animate([{opacity:0,transform:"scale(.6)"},{opacity:1,transform:"scale(1)"}],
+      {duration:320,delay:240+Math.min(i*50,350),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){}
   });
   // músculo principal acende
   scope.querySelectorAll(".bm-primary").forEach(p=>{
-    try{ p.animate([{opacity:.15},{opacity:1}],{duration:700,delay:220,easing:"cubic-bezier(.4,0,.2,1)",fill:"backwards"}); }catch(e){}
+    try{ p.animate([{opacity:.15},{opacity:1}],{duration:500,delay:120,easing:"cubic-bezier(.4,0,.2,1)",fill:"backwards"}); }catch(e){}
   });
 }
 let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
@@ -133,8 +122,8 @@ function renderProfileHead(){
 function changePhoto(){ const i=$("#avatarInput"); if(i) i.click(); }
 function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open");
   if(!REDUCED) document.querySelectorAll("#drawer .drawer-item,#drawer .drawer-profile").forEach((el,i)=>{
-    try{ el.animate([{opacity:0,transform:"translateX(-26px)"},{opacity:1,transform:"none"}],
-      {duration:480,delay:90+i*55,easing:"cubic-bezier(.05,.7,.1,1)",fill:"backwards"}); }catch(e){}
+    try{ el.animate([{opacity:0,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],
+      {duration:320,delay:Math.min(50+i*30,230),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){}
   });
 }
 function closeDrawer(){ drawerOpen=false; document.body.classList.remove("drawer-open"); const d=$("#drawer"),sc=$("#drawerScrim"); if(d)d.classList.remove("open"); if(sc)sc.classList.remove("open"); }
@@ -191,7 +180,6 @@ function onAvatarChosen(ev){
 function showBanner(html,success){ const b=$("#banner"); b.innerHTML=html+' <button class="ghost banner-x" type="button" aria-label="Fechar aviso">×</button>';
   b.classList.toggle("success",!!success); b.hidden=false;
   b.querySelector(".banner-x").addEventListener("click",hideBanner);
-  if(!REDUCED)try{b.animate([{opacity:0,transform:"translateY(-16px) scale(.98)"},{opacity:1,transform:"none"}],{duration:440,easing:"cubic-bezier(.05,.7,.1,1)"})}catch(e){}
 }
 function hideBanner(){ $("#banner").hidden=true; }
 
@@ -375,7 +363,7 @@ function bindChart(scope){
         wrap.querySelectorAll(".chart-point.selected").forEach(o=>o.classList.remove("selected"));
         pt.classList.add("selected");
         if(readout){ readout.innerHTML=`<b>${esc(pt.dataset.date)}</b> · ${esc(pt.dataset.load)}${pt.dataset.isPr==="1"?" · ♛ recorde":""}`;
-        if(!REDUCED)try{readout.animate([{opacity:.3,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.05,.7,.1,1)"})}catch(e){} }
+        if(!REDUCED)try{readout.animate([{opacity:.3,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){} }
       };
       pt.addEventListener("click",show);
       pt.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show();}});
@@ -1026,7 +1014,7 @@ function bindExerciseActions(scope){
       <input name="label" type="text" autocomplete="off" maxlength="20" placeholder="Série (ex.: 1)" aria-label="Série">
       <button class="primary" type="submit">Salvar série de hoje</button>
     </form>`;
-    try{ slot.querySelector("form").animate([{opacity:0,transform:"translateY(14px)"},{opacity:1,transform:"none"}],{duration:420,easing:"cubic-bezier(.05,.7,.1,1)"}); }catch(e){}
+    if(!REDUCED)try{ slot.querySelector("form").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.32,.72,0,1)"}); }catch(e){}
     slot.querySelector("input[name=load]")?.focus({preventScroll:true});
     slot.querySelector("form").addEventListener("submit",async ev=>{
       ev.preventDefault();
@@ -1184,7 +1172,7 @@ function render(){
     : renderWorkout(tab);
   const view=app.querySelector(".view"); if(view && dir && !detail) view.dataset.dir=dir;
   app.querySelectorAll("[data-count]").forEach(el=>countUp(el,Number(el.dataset.count)));
-  app.querySelectorAll("[data-count-volume]").forEach(el=>countUp(el,Number(el.dataset.countVolume),1100,v=>fmtVolume(v)));
+  app.querySelectorAll("[data-count-volume]").forEach(el=>countUp(el,Number(el.dataset.countVolume),800,v=>fmtVolume(v)));
   animateIn(app);
   app.querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
   app.querySelectorAll("[data-go-screen]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.goScreen)));
@@ -1206,10 +1194,8 @@ function render(){
     nextToggle.setAttribute("aria-expanded",String(nextExpanded));
     nextToggle.setAttribute("aria-label",(nextExpanded?"Recolher":"Expandir")+" resumo do próximo treino");
     if(!panel) return;
-    if(nextExpanded){ panel.hidden=false; requestAnimationFrame(()=>requestAnimationFrame(()=>{panel.classList.add("open");
-      if(!REDUCED)panel.querySelectorAll(".next-ex-list li,.next-focus").forEach((el,i)=>{try{el.animate([{opacity:0,transform:"translateY(12px)"},{opacity:1,transform:"none"}],{duration:420,delay:60+i*45,easing:"cubic-bezier(.05,.7,.1,1)",fill:"backwards"})}catch(e){}});
-    })); }
-    else{ panel.classList.remove("open"); setTimeout(()=>{ if(!nextExpanded) panel.hidden=true; },REDUCED?0:340); }
+    if(nextExpanded){ panel.hidden=false; requestAnimationFrame(()=>requestAnimationFrame(()=>panel.classList.add("open"))); }
+    else{ panel.classList.remove("open"); setTimeout(()=>{ if(!nextExpanded) panel.hidden=true; },REDUCED?0:300); }
   });
   $("#searchClear")?.addEventListener("click",()=>{searchTerm="";render();$("#search")?.focus()});
   const search=$("#search");
@@ -1391,11 +1377,7 @@ setInterval(silentRefresh,60000);
   loadLocalProfile();
   const prog=document.createElement("div"); prog.className="scroll-progress"; prog.setAttribute("aria-hidden","true");
   document.body.appendChild(prog);
-  if(!REDUCED) document.addEventListener("pointerdown",e=>{
-    const b=e.target.closest("button,a.video,summary,.mini-day,.day,.ex-item,.onboard-card");
-    if(!b||b.disabled) return;
-    try{ b.animate([{transform:"scale(.965)"},{transform:"scale(1)"}],{duration:300,easing:"cubic-bezier(.22,1.18,.36,1)"}); }catch(err){}
-  },{passive:true});
+  // Toque: só o :active do CSS. O pop WAAPI global brigava com ele (2 scales).
   // injeta o cabeçalho de perfil no canto superior esquerdo
   const top=document.querySelector(".top");
   const old=top.firstElementChild;
