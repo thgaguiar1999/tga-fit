@@ -97,6 +97,7 @@
       .replace(/[\s\-–—:;,]+$/g, "");
 
     if (!name || name.length < 3 || name.length > 110) return null;
+    if (!/[A-Za-zÀ-ÿ]{3,}/.test(name)) return null; // nome só de número não é exercício
     if (/^(segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)$/i.test(name)) return null;
     const hasStructure = fields.length > 1 || !!sets || !!rest || !!technique;
     if (!hasStructure && !EXERCISE_HINT_RE.test(name)) return null;
@@ -167,6 +168,21 @@
         }
         continue;
       }
+      // Cabeçalho colado no fim do campo anterior (tudo numa linha): "Bi-set Treino B - ..."
+      const headInline = field.match(/^(.*?)\s+\b(treino|workout|dia)\s*([A-F])\b\s*[-–—:|.)]?\s*(.*)$/i);
+      if (headInline && headInline[1].length >= 2 && !isSetsField(field)) {
+        if (cur && TECHNIQUE_RE.test(headInline[1])) cur.technique = clean(headInline[1]);
+        flush();
+        const restText = headInline[4] || "";
+        const idx = findExerciseStart(restText);
+        if (idx > 0) {
+          out.push(`Treino ${headInline[3].toUpperCase()} - ${clean(restText.slice(0, idx))}`);
+          start(restText.slice(idx));
+        } else {
+          out.push(`Treino ${headInline[3].toUpperCase()}${restText ? " - " + restText : ""}`);
+        }
+        continue;
+      }
       if (isSetsField(field)) {
         if (!cur) continue;
         cur.sets = clean(field);
@@ -192,8 +208,28 @@
     flush();
     return out.length ? out : [line];
   }
+  // Erros de digitação e espaços não inseridos: descola e corrige o óbvio, sem inventar
+  function fixTyposAndGlue(text) {
+    let t = String(text || "");
+    t = t.replace(/\b(treino|workout|dia)([A-F])\b/gi, "$1 $2");
+    t = t.replace(/\b(supino|remada|cadeira|eleva[cç][aã]o|elevacao|agachamento|flexor|rosca|abdominal|tr[ií]ceps|b[ií]ceps|panturrilha|desenvolvimento|crucifixo)(inclinado|inclinada|reto|reta|declinado|curvada|baixa|extensora|flexora|lateral|frontal|livre|deitado|deitada|direta|supra|infra|sentado|sentada|corda|testa|martelo|scott)\b/gi, "$1 $2");
+    const typos = [
+      [/\bsuppino\b/gi, "supino"], [/\bagachameto\b/gi, "agachamento"], [/\bremadda\b/gi, "remada"],
+      [/\bcadera\b/gi, "cadeira"], [/\babdomnal\b/gi, "abdominal"], [/\bvoadorr+\b/gi, "voador"],
+      [/\belevacao\b/gi, "elevação"], [/\btriceps\b/gi, "tríceps"], [/\bbiceps\b/gi, "bíceps"],
+      [/\bextenssora\b/gi, "extensora"], [/\bpanturilha\b/gi, "panturrilha"], [/\bhaltere\b/gi, "halteres"]
+    ];
+    for (const [re, fix] of typos) {
+      t = t.replace(re, (m) => m[0] === m[0].toUpperCase() ? fix.charAt(0).toUpperCase() + fix.slice(1) : fix);
+    }
+    return t;
+  }
   function expandInline(text) {
-    const rawLines = String(text || "").replace(/\r/g, "\n").split("\n");
+    // Quebra de linha no meio da palavra/exercício: junta fragmentos
+    const joined = fixTyposAndGlue(text).replace(/\r/g, "\n")
+      .replace(/(\d)\s*-\s*\n\s*(\d)/g, "$1-$2")
+      .replace(/\b(supino|remada|agachamento|cadeira|elevação|rosca|abdominal|flexor|panturrilha|desenvolvimento|crucifixo)\s*\n\s*(inclinado|reto|declinado|curvada|baixa|extensora|lateral|frontal|livre|deitado|direta|supra|infra|sentado)/gi, "$1 $2");
+    const rawLines = joined.split("\n");
     const out = [];
     for (let line of rawLines) {
       line = line.replace(/^\s*\|/, "").replace(/\|\s*$/, "");
