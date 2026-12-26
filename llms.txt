@@ -148,3 +148,5 @@ Formato do plano (treinos A–F, até 40 exercícios por treino, 240 no total):
 - auth_scheme: `api_key`
 - placement: `custom_header:X-TGA-Key`
 - Comandos sugeridos: listar treino, histórico recente, registrar série, importar plano novo.
+
+Sem reps informadas, o registro usa a referência da prescrição daquela série (ex.: série 1 de 1x15-20 · 1x10-15 grava reps 15-20).

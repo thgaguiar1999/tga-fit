@@ -1705,6 +1705,21 @@ function prescribedSets(ex){
   const n=m?Number(m[1]):0;
   return n>0&&n<=20?n:0;
 }
+function prescribedRepsForSet(ex,setNumber){
+  const s=String(ex&&ex.sets_reps||"").trim(); if(!s) return "";
+  const n=Math.max(1,parseInt(setNumber,10)||1), refs=[];
+  for(const seg of s.split(/[·;]/).map(x=>x.trim()).filter(Boolean)){
+    const m=seg.match(/^(\d{1,2})\s*[x×]\s*(.+)$/i)||seg.match(/^(\d{1,2})\s*s[ée]ries?(?:\s+de)?\s+(.+)$/i);
+    if(!m) continue;
+    let ref=m[2].split("+")[0].replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+    ref=ref.replace(/\s+em cada posi[cç][aã]o$/i,"").replace(/\s+reps?\.?$/i,"").trim();
+    const range=ref.match(/^(\d{1,3}\s*[-–]\s*\d{1,3}|\d{1,3}|RM|m[aá]x(?:imo)?\.?)$/i);
+    if(range) ref=range[1].replace(/\s+/g,"").replace("–","-");
+    if(!ref||ref.length>30) continue;
+    for(let i=0;i<Math.min(20,Number(m[1]));i++) refs.push(ref);
+  }
+  return refs.length?refs[Math.min(n,refs.length)-1]:"";
+}
 function doneSetNumbers(ex){
   return new Set(logs.filter(l=>l.date===todayISO()&&logMatchesExercise(l,ex))
     .map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
@@ -1839,6 +1854,7 @@ function bindExerciseActions(scope){
 
 async function saveSet(ex,load,reps,label,force=false,opts){
   if(busy)return false; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
+  if(!reps) reps=prescribedRepsForSet(ex,/^\d+$/.test(label)?label:nextSetNumber(ex));
   if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return false}
   if(!force&&load>mutantThreshold(ex)){
     showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${fmtKg(load)}</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
