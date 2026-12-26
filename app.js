@@ -2243,6 +2243,12 @@ function startPairingPoll(){
 async function createPairing(){
   const create=$("#pairCreate");
   if(create){create.disabled=true;create.textContent="Gerando…";}
+  // Abre a janela do navegador já no toque (gesto do usuário), antes da
+  // chamada de rede: depois do await o aparelho pode bloquear a abertura.
+  // No app da tela inicial, link externo abre no navegador padrão do
+  // aparelho. O código entra na URL assim que ele é gerado.
+  let browserWin=null;
+  try{browserWin=window.open("about:blank","_blank"); if(browserWin)browserWin.opener=null;}catch(e){}
   try{
     const bytes=new Uint8Array(32); crypto.getRandomValues(bytes);
     const secret=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -2253,7 +2259,20 @@ async function createPairing(){
       id:data.id,secret,code:data.code,expiresAt:Date.parse(data.expires_at)}));
     pairingPaint("Aguardando…");
     startPairingPoll();
+    const approveUrl="https://tgafit.vercel.app/?aprovar="+encodeURIComponent(data.code);
+    let opened=false;
+    if(browserWin&&!browserWin.closed){
+      try{browserWin.location.href=approveUrl; opened=true;}catch(e){}
+    }
+    if(!opened){
+      // Abertura bloqueada: clica no botão "Abrir navegador" (link externo
+      // target=_blank). Se nem isso abrir, o código segue visível na tela
+      // com o botão pra tocar — nada se perde.
+      const open=$("#pairOpenSafari");
+      if(open){open.href=approveUrl; open.click();}
+    }
   }catch(e){
+    if(browserWin&&!browserWin.closed){try{browserWin.close();}catch(_){}}
     pairingPaint("Não consegui gerar. Tente de novo.",true);
   }
 }
