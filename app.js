@@ -111,11 +111,11 @@ function animateIn(scope){
     try{ p.animate([{opacity:.15},{opacity:1}],{duration:500,delay:120,easing:"cubic-bezier(.4,0,.2,1)",fill:"backwards"}); }catch(e){}
   });
 }
-let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
+let exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
 let lastTabIndex=0;
 let detailExercise=null, drawerOpen=false;
 let aiConnection={userId:null,checked:false,active:0,name:""};
-let aiConnectionSeq=0;
+let aiConnectionSeq=0, aiConnectionAt=0;
 let profile={display_name:"Seu nome", avatar_url:""};
 let onboardingStep="choose", draftWorkouts=[], draftSource="", onboardingMessage="", manualLetter="A", libraryGroup="Peito", pdfBusy=false;
 let replacingWorkout=false;
@@ -189,11 +189,13 @@ function paintAiDrawerItem(){
   if(label) label.innerHTML=esc(state.label)+"<small>"+esc(state.sub)+"</small>";
 }
 function setAiConnection(active,name){
-  aiConnection={userId:user?user.id:null,checked:true,active:Math.max(0,Number(active)||0),name:name||""};
+  aiConnection={userId:user?user.id:null,checked:true,active:Math.max(0,Number(active)||0),name:name||""}; aiConnectionAt=Date.now();
   paintAiDrawerItem();
 }
-async function refreshAiConnection(){
+async function refreshAiConnection(force){
   const uid=user?user.id:null;
+  if(!force&&uid&&aiConnection.userId===uid&&aiConnection.checked&&Date.now()-aiConnectionAt<30000)
+    return aiConnection.active>0;
   const seq=++aiConnectionSeq;
   if(!sb||!uid){
     aiConnection={userId:null,checked:true,active:0,name:""};
@@ -209,7 +211,7 @@ async function refreshAiConnection(){
     if(seq!==aiConnectionSeq||!user||user.id!==uid) return false;
     if(error) throw error;
     const active=Number.isFinite(count)?count:(data||[]).length;
-    aiConnection={userId:uid,checked:true,active,name:(data&&data[0]&&data[0].name)||""};
+    aiConnection={userId:uid,checked:true,active,name:(data&&data[0]&&data[0].name)||""}; aiConnectionAt=Date.now();
     paintAiDrawerItem();
     return active>0;
   }catch(e){
@@ -298,11 +300,6 @@ function showBanner(html,success){ const b=$("#banner"); b.innerHTML=html+' <but
 }
 function hideBanner(){ $("#banner").hidden=true; }
 
-async function loadSeed(){
-  if(seed) return seed;
-  const r=await fetch("seed.json"); if(!r.ok) throw new Error("seed indisponível");
-  seed=await r.json(); return seed;
-}
 function deriveWorkouts(){
   const letters=[...new Set(exercises.map(e=>e.workout).filter(Boolean))].sort();
   workouts=letters.map(letter=>({letter,day:workoutMeta[letter]?.day||"",focus:workoutMeta[letter]?.focus||inferWorkoutFocus(letter)}));
@@ -333,28 +330,12 @@ function saveLocalData(){
 }
 async function loadFromSupabase(){
   const [ex,lg]=await Promise.all([
-    sb.from("exercises").select("*").order("workout").order("position"),
-    sb.from("logs").select("*").order("date").order("id")
+    sb.from("exercises").select("id,workout,position,name,key,sets_reps,technique,rest,plan_load,video_url,video_author").order("workout").order("position"),
+    sb.from("logs").select("id,date,workout,exercise_name,key,set_label,load_kg,reps,notes,created_at").order("date").order("id")
   ]);
   if(ex.error) throw ex.error; if(lg.error) throw lg.error;
   exercises=ex.data||[]; logs=lg.data||[]; sanitizeData();
   deriveWorkouts();
-}
-async function importSeed(){
-  if(busy||exercises.length) return;
-  if(!sb||!user){showBanner("Entre na sua conta primeiro para importar seu treino para a sua conta.");return} busy=true; try{ await importSeedInner(); }catch(e){ showBanner("Erro ao importar: "+esc(e.message||e)); try{await loadFromSupabase();render()}catch(_){} }finally{busy=false} }
-async function importSeedInner(){
-  showBanner("Importando seu treino…");
-  await loadSeed();
-  const exRows=seed.exercises.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}));
-  let {error}=await sb.from("exercises").insert(exRows);
-  if(error){ showBanner("Erro ao importar exercícios: "+esc(error.message)); await loadFromSupabase(); render(); return; }
-  const logRows=seed.logs.map(l=>({user_id:user.id,date:l.date,workout:l.workout,exercise_name:l.exercise_name,key:l.key,set_label:l.set_label,load_kg:l.load_kg,reps:l.reps,notes:l.notes}));
-  ({error}=await sb.from("logs").insert(logRows));
-  if(error){ showBanner("Exercícios importados, mas os registros falharam: "+esc(error.message)); await loadFromSupabase(); render(); return; }
-  seed.workouts.forEach(w=>workoutMeta[w.letter]={day:w.day,focus:w.focus}); saveWorkoutMeta();
-  hideBanner(); await loadFromSupabase(); tab="Resumo"; render();
-  showBanner("Treino importado para a sua conta.",true);
 }
 
 function exerciseCountInWeek(iso){
@@ -623,8 +604,7 @@ const LIBRARY={
  "Panturrilha e core":["Panturrilha em pé","Panturrilha sentada","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
 };
 function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ")}
-// ===== Vídeos de execução: catálogo real (seed 50 + partes) =====
-// Só URLs reais já verificadas (seed.json / exercise-instagram-links.json).
+// ===== Vídeos de execução: catálogo real verificado =====
 // Importado/biblioteca casam por nome normalizado, alias PT/EN e typo leve;
 // sem casamento seguro, fica sem vídeo (botão honesto, sem link inventado).
 const VIDEO_CATALOG={"panturrilha em pe na maquina ou smith com step": ["https://www.instagram.com/reel/DLSShOnMrM4/", "@fernandocantarelli_"], "remada curvada pronada": ["https://www.instagram.com/reel/DcgKChBRUkt/", "@zanelato.vitor"], "remada baixa pegada aberta + remada curvada com halteres": ["https://www.instagram.com/reel/DP2R-6vD36W/", "@nagatapersonal"], "serrote": ["https://www.instagram.com/reel/DRm0qnkEffK/", "@matheus.bortoluzzi"], "pulley frente aberto": ["https://www.instagram.com/reel/DOUaI5ngSJD/", "@eupedraooficial"], "pulley frente supinado": ["https://www.instagram.com/reel/DYAqmMoBqP8/", "@nagatapersonal"], "meio terra": ["https://www.instagram.com/reel/De-afJKxKHA/", "@andredoriapowerlifting"], "lombar no banco romano": ["https://www.instagram.com/reel/DHPBdlbRUMt/", "@thiagovarella_"], "abdominal supra na prancha": ["https://www.instagram.com/reel/DVO-x9wD_MN/", "@nagatapersonal"], "abdominal infra na torre": ["https://www.instagram.com/reel/DVqtlHOxJer/", "@nagatapersonal"], "supino inclinado smith ou maquina": ["https://www.instagram.com/reel/DdjsApux7eR/", "@escariao"], "supino reto com halteres": ["https://www.instagram.com/reel/DNS140COdvR/", "@caionsignoretti"], "crucifixo inclinado halteres + supino inclinado halteres + chest press": ["https://www.instagram.com/reel/DY0NWbuO7zP/", "@mauriciomtor"], "supino declinado": ["https://www.instagram.com/reel/DeHdIszO3ia/", "@mauriciomtor"], "voador": ["https://www.instagram.com/reel/DZ57netPeDd/", "@breno.aceti"], "elevacao frontal com halteres": ["https://www.instagram.com/reel/Dale9Dpxc9p/", "@mauriciomtor"], "elevacao lateral sentado com halteres": ["https://www.instagram.com/reel/DfiSvsfypJt/", "@escariao"], "agachamento livre": ["https://www.instagram.com/reel/DbqFB4nxSMQ/", "@brunavilaverde"], "leg 45°": ["https://www.instagram.com/reel/DNN84AbN2LD/", "@nat.villaschi"], "hack machine": ["https://www.instagram.com/reel/DUAyihgjhKC/", "@cavallipersonal"], "cadeira extensora": ["https://www.instagram.com/reel/DHHEG9xxwZF/", "@kaiquerovaloti"], "flexor sentado": ["https://www.instagram.com/reel/DaNpH84AGDq/", "@nat.villaschi"], "adutor + abdutor": ["https://www.instagram.com/reel/Dcb5CAZSDyg/", "@escariao"], "panturrilha sentada": ["https://www.instagram.com/reel/DTi5t8tj4uI/", "@nagatapersonal"], "desenvolvimento sentado com halteres": ["https://www.instagram.com/reel/Dg511LbhTR7/", "@breno.aceti"], "elevacao frontal corda": ["https://www.instagram.com/reel/DbnTP-gR63A/", "@jhessica.personal"], "elevacao lateral": ["https://www.instagram.com/reel/DgfFFdFRZaw/", "@caionsignoretti"], "elevacao lateral unilateral banco 45": ["https://www.instagram.com/reel/DecuZZqRIQy/", "@vinibarqueta"], "elevacao lateral unilateral no cabo": ["https://www.instagram.com/reel/DfADBkUNSuI/", "@nat.villaschi"], "crucifixo invertido cross": ["https://www.instagram.com/reel/Dd1V2ONR5g2/", "@nagatapersonal"], "supino inclinado com halteres": ["https://www.instagram.com/reel/DfMyvrNM3o9/", "@thiagovarella_"], "rosca direta barra em pe": ["https://www.instagram.com/reel/DWEfz5Eh3yI/", "@amandalaupersonal"], "rosca scott na maquina ou no cross": ["https://www.instagram.com/reel/DfuO-ewB5Ed/", "@thiagovarella_"], "rosca direta com halteres no banco 45°": ["https://www.instagram.com/reel/DL7tn7yMilh/", "@laerciorefundini"], "rosca martelo corda": ["https://www.instagram.com/reel/DKCSq4LRXkF/", "@laerciorefundini"], "triceps testa com corda no banco 45": ["https://www.instagram.com/reel/DeK6ieiTKxw/", "@gh.scheuermann"], "triceps corda": ["https://www.instagram.com/reel/DEamG4pRQUv/", "@cavallipersonal"], "triceps frances sentado com halteres": ["https://www.instagram.com/reel/DLpfo2gARZo/", "@nat.villaschi"], "flexor deitado": ["https://www.instagram.com/reel/DgvKOptBH-B/", "@breno.aceti"], "stiff": ["https://www.instagram.com/reel/DadFCVgg4DB/", "@nat.villaschi"], "afundo smith com step": ["https://www.instagram.com/reel/DgbCZewhRp9/", "@thiagovarella_"], "elevacao de quadril": ["https://www.instagram.com/reel/Dga8KftP2Rk/", "@nagatapersonal"], "terra sumo": ["https://www.instagram.com/reel/DgpRpZHz7pC/", "@joicymaromba"], "abdutor": ["https://www.instagram.com/reel/Db8NOi7uvTK/", "@taymilamiranda"], "chest press": ["https://www.instagram.com/reel/DMDZty7xOTV/", "@yumon_eaton"]};
@@ -1520,7 +1500,6 @@ function bindOnboarding(){
  bindWorkoutFileInput();
  $("#onboardLogin")?.addEventListener("click",openLoginModal);
  $("#onboardEmailLogin")?.addEventListener("click",openLoginModal);
- $("#seedImport")?.addEventListener("click",importSeed);
  $("#pdfInput")?.addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";onPdfChosen(f)});
  $("#copyPrompt")?.addEventListener("click",async()=>{
   const text=$("#aiPrompt").value;
@@ -2205,7 +2184,7 @@ function pairingPaint(message,isError){
   }
 }
 async function pairingTick(){
-  if(pairingTicking||user)return;
+  if(pairingTicking||user||document.visibilityState==="hidden")return;
   const stored=pairingStored();
   if(!stored){pairingClear();return;}
   pairingTicking=true;
@@ -2531,7 +2510,7 @@ async function bindAuth(){
     const was=user; user=session?session.user:null;
     btn.textContent=user?"Sair":"Entrar";
     refreshAiConnection();
-    if(user && !was){ pairingClear(); await loadProfile(); await loadFromSupabase(); render(); maybeOpenApproveFromUrl(); }
+    if(user && !was){ pairingClear(); await Promise.all([loadProfile(),loadFromSupabase()]); render(); maybeOpenApproveFromUrl(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
       workoutHistoryCache=null;workoutHistoryFromDb=false;tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
       try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
@@ -3100,7 +3079,7 @@ async function silentRefresh(){
      requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.remove("no-anim"))); }
  }catch(e){}
 }
-document.addEventListener("visibilitychange",silentRefresh);
+document.addEventListener("visibilitychange",()=>{silentRefresh(); if(document.visibilityState==="visible"&&pairingTimer)pairingTick();});
 setInterval(silentRefresh,60000);
 
 (async function init(){
@@ -3119,7 +3098,7 @@ setInterval(silentRefresh,60000);
   bindTimer();
   try{
     await bindAuth();
-    if(sb && user){ await loadProfile(); await loadFromSupabase(); }
+    if(sb && user){ await Promise.all([loadProfile(),loadFromSupabase()]); }
     else if(!sb){ loadLocalData(); if(sbLoadError)sbLoadErrorBanner(); else if(exercises.length) showBanner("Modo demo local: seu treino fica salvo neste aparelho."); }
     else { exercises=[]; logs=[]; workouts=[]; }
   }catch(err){
