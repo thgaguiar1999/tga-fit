@@ -179,6 +179,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Conta Google"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
+   <button class="drawer-item drawer-claude-key" id="drawerApiKeys" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">Chave para meu Muse<small>Registre falando com seu assistente</small></span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -194,6 +195,7 @@ function renderDrawer(){
   try{d.inert=!drawerOpen}catch(e){} d.setAttribute("aria-hidden",String(!drawerOpen));
   d.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.go)));
   $("#drawerClose").addEventListener("click",closeDrawer);
+  $("#drawerApiKeys").addEventListener("click",()=>{closeDrawer();openApiKeys();});
   $("#drawerAvatar").addEventListener("click",()=>{closeDrawer();changePhoto();});
   $("#drawerNewWorkout").addEventListener("click",()=>{closeDrawer();startNewWorkout();});
   $("#drawerHistory").addEventListener("click",()=>{closeDrawer();openWorkoutHistory();});
@@ -2516,13 +2518,10 @@ function openSettings(){
   <div class="row"><button class="primary" id="exportProgressSettings" type="button">Exportar progresso (PDF)</button>
   <button class="ghost" id="exportData" type="button">Exportar meu treino (JSON)</button>
   <button class="ghost" id="clearName" type="button">Apagar meu nome</button></div>
-  <label class="field-label">Integração</label>
-  <div class="row"><button class="ghost" id="apiKeysBtn" type="button">Chave para meu Muse</button></div>
   <p class="small muted">v3.0 · Designed by Thiago Gomes</p>`);
  document.querySelectorAll("[data-theme-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.theme=b.dataset.themePref;savePrefs();openSettings()}));
  document.querySelectorAll("[data-gender-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.gender=prefs.gender===b.dataset.genderPref?"":b.dataset.genderPref;savePrefs();openSettings()}));
  $("#exportProgressSettings").addEventListener("click",openExportProgress);
- $("#apiKeysBtn").addEventListener("click",openApiKeys);
  $("#exportData").addEventListener("click",e=>{if(e.currentTarget.disabled)return;e.currentTarget.disabled=true;setTimeout(()=>e.currentTarget.disabled=false,1500);
   const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
