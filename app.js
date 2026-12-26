@@ -2479,13 +2479,17 @@ async function openApiKeys(){
    <li>Gere uma chave aqui e copie — ela aparece uma única vez.</li>
    <li>No seu Muse, peça para conectar o TGA Fit e cole a chave só na página segura.</li>
    <li>Depois é só falar: “registra supino 40 kg” ou “como tá meu treino?”.</li>
-   <li>A chave só acessa o seu treino. Revogue quando quiser e ela para na hora.</li></ol></details>
+   <li>A chave só acessa o seu treino. Revogue quando quiser e ela para na hora.</li></ol>
+   <p class="small">Mande para a sua IA: <a href="https://tgafit.vercel.app/llms.txt" target="_blank" rel="noopener noreferrer">Instruções para sua IA</a>
+   <button class="ghost" id="copyAiInstructions" type="button">Copiar link</button></p></details>
   <label class="field-label">Nome da chave</label>
   <div class="row"><input id="apiKeyName" maxlength="80" value="Meu Muse" aria-label="Nome da chave">
   <button class="primary" id="genApiKey" type="button">Gerar chave</button></div>
   <div id="newApiKeyBox"></div>
   <label class="field-label">Suas chaves</label>
   ${rows||'<p class="small muted">Nenhuma chave ainda.</p>'}`);
+ const copyAi=$("#copyAiInstructions");
+ if(copyAi)copyAi.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("https://tgafit.vercel.app/llms.txt");showBanner("Link das instruções copiado.",true)}catch(_){showBanner("Não consegui copiar. O link é tgafit.vercel.app/llms.txt")}});
  $("#genApiKey").addEventListener("click",async e=>{
   const btn=e.currentTarget; if(btn.disabled)return; btn.disabled=true;
   try{
