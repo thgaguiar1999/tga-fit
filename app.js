@@ -179,7 +179,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Conta Google"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key" id="drawerApiKeys" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">Chave para meu Muse<small>Registre falando com seu assistente</small></span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key" id="drawerApiKeys" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">Conecte-se com sua IA<small>Registre falando com seu assistente</small></span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -2466,28 +2466,36 @@ function newApiKey(){
 }
 async function openApiKeys(){
  if(!sb||!user){showBanner("Entre com sua conta Google para gerar a chave.");return}
- showModal("Chave para meu Muse",`<p class="small muted">Carregando suas chaves…</p>`);
+ showModal("Conecte-se com sua IA",`<p class="small muted">Carregando suas chaves…</p>`);
  const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
   .eq("user_id",user.id).order("created_at",{ascending:false});
- if(error){showModal("Chave para meu Muse",`<p class="small">Não consegui carregar: ${esc(error.message)}</p>`);return}
+ if(error){showModal("Conecte-se com sua IA",`<p class="small">Não consegui carregar: ${esc(error.message)}</p>`);return}
  const fmt=d=>d?new Date(d).toLocaleDateString("pt-BR"):"nunca";
  const rows=(data||[]).map(k=>`<div class="row" style="justify-content:space-between;align-items:center">
    <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
    ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
- showModal("Chave para meu Muse",`
-  <details class="howto"><summary>Como funciona</summary><ol class="small">
-   <li>Gere uma chave aqui e copie — ela aparece uma única vez.</li>
-   <li>No seu Muse, peça para conectar o TGA Fit e cole a chave só na página segura.</li>
-   <li>Depois é só falar: “registra supino 40 kg” ou “como tá meu treino?”.</li>
-   <li>A chave só acessa o seu treino. Revogue quando quiser e ela para na hora.</li></ol>
-   <p class="small">Mande para a sua IA: <a href="https://tgafit.vercel.app/llms.txt" target="_blank" rel="noopener noreferrer">Instruções para sua IA</a>
-   <button class="ghost" id="copyAiInstructions" type="button">Copiar link</button></p></details>
+ const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme.';
+ showModal("Conecte-se com sua IA",`
+  <p class="small muted">Sua IA registra direto na sua conta do TGA Fit. São 5 passos:</p>
+  <ol class="howto-steps small">
+   <li><strong>Gere sua chave</strong> aqui embaixo e copie — ela aparece uma única vez.</li>
+   <li><strong>Copie o prompt</strong> pronto abaixo.</li>
+   <li><strong>Cole o prompt</strong> na sua IA (Muse, ChatGPT ou outra).</li>
+   <li>Quando ela pedir, <strong>cole a chave só na página segura</strong> — nunca no chat.</li>
+   <li><strong>Teste:</strong> fale “registra supino 40 kg” ou “como tá meu treino?”.</li></ol>
+  <label class="field-label">Prompt pronto para sua IA</label>
+  <textarea class="textarea" id="aiPromptBox" readonly rows="5" aria-label="Prompt pronto para sua IA">${esc(aiPrompt)}</textarea>
+  <div class="row"><button class="primary" id="copyAiPrompt" type="button">Copiar prompt</button>
+  <button class="ghost" id="copyAiInstructions" type="button">Copiar link das instruções</button></div>
+  <p class="small muted">A chave só acessa o seu treino. Revogue quando quiser e ela para na hora. Instruções: <a href="https://tgafit.vercel.app/llms.txt" target="_blank" rel="noopener noreferrer">tgafit.vercel.app/llms.txt</a></p>
   <label class="field-label">Nome da chave</label>
   <div class="row"><input id="apiKeyName" maxlength="80" value="Meu Muse" aria-label="Nome da chave">
   <button class="primary" id="genApiKey" type="button">Gerar chave</button></div>
   <div id="newApiKeyBox"></div>
   <label class="field-label">Suas chaves</label>
   ${rows||'<p class="small muted">Nenhuma chave ainda.</p>'}`);
+ const copyPrompt=$("#copyAiPrompt");
+ if(copyPrompt)copyPrompt.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(aiPrompt);showBanner("Prompt copiado. Cole na sua IA.",true)}catch(_){$("#aiPromptBox").select();showBanner("Selecione e copie o prompt.")}});
  const copyAi=$("#copyAiInstructions");
  if(copyAi)copyAi.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("https://tgafit.vercel.app/llms.txt");showBanner("Link das instruções copiado.",true)}catch(_){showBanner("Não consegui copiar. O link é tgafit.vercel.app/llms.txt")}});
  $("#genApiKey").addEventListener("click",async e=>{
