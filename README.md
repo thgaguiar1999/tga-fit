@@ -91,3 +91,13 @@ cd tga-fit-off-muse
 python3 -m http.server 8000
 # abra http://localhost:8000
 ```
+
+## Mapa corporal (músculos)
+
+Os paths anatômicos do mapa corporal (frente e costas, no detalhe do
+exercício) vêm do projeto
+[react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter),
+de ELABBASSI Hicham, licença MIT — Copyright (c) 2022 ELABBASSI Hicham.
+Os paths foram adaptados para o app vanilla (coordenadas arredondadas,
+cores grafite + cobalto do TGA Fit); o mapeamento exercício → músculo
+específico é próprio do TGA Fit.
