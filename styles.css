@@ -894,3 +894,5 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .ex-pr .trophy{width:14px;height:14px}
 .chart-chip.pr-chip small{display:inline-flex;align-items:center;gap:4px}
 .confetti-canvas{position:fixed;inset:0;pointer-events:none;z-index:9999}
+
+.mutant-wrap{display:flex;justify-content:center;margin:4px 0 10px}.mutant{width:84px;height:auto}
