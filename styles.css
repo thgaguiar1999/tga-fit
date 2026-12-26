@@ -354,10 +354,10 @@ svg.chart{width:100%;height:auto;display:block}
 }
 
 
-/* QA destrutivo 2026-12-26: pior caso */
-*{min-width:0}
+/* QA destrutivo 2026-12-26: pior caso (min-width:0 escopado, ver bloco TEXTO VERTICAL) */
+.profile-text,.drawer-label,.search-row .search,.draft-head input,.next-main,.chart-chip,.metric,.library-list span,.library-list small,.onboard-card b,.onboard-card small,input,select,textarea{min-width:0}
 .avatar,.ex-num,.drawer-ico,.drawer-chev,.ex-pr{flex-shrink:0}
-.profile-name,.profile-name-static,.ex-item-main,.drawer-label,.detail-title,.logline span,.pr span{overflow-wrap:anywhere}
+.profile-name,.profile-name-static,.ex-item-main,.drawer-label,.detail-title,.logline span,.pr span{overflow-wrap:break-word}
 .profile-text,.ex-item-main,.drawer-label{flex:1}
 img{max-width:100%}
 @media (max-width:360px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metric b{font-size:20px}.hero h1{font-size:30px}.drawer{width:min(88vw,340px)}}
@@ -381,17 +381,17 @@ img{max-width:100%}
 .next-panel{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows 340ms var(--ease-premium,cubic-bezier(.4,0,.2,1)),opacity 260ms var(--ease-premium,cubic-bezier(.4,0,.2,1))}
 .next-panel.open{grid-template-rows:1fr;opacity:1}
 .next-panel-inner{overflow:hidden;min-height:0}
-.next-focus{margin:2px 9px 8px;color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.next-focus{margin:2px 9px 8px;color:var(--muted);font-size:14px;line-height:1.45;overflow-wrap:break-word}
 .next-ex-list{list-style:none;margin:0 9px 10px;padding:0;border-top:1px solid var(--line)}
 .next-ex-list li{border-bottom:1px solid var(--line)}
 .next-ex-list li:last-child{border-bottom:0}
 .next-ex-list button{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:12px;background:none;border:0;padding:9px 2px;color:var(--ink);font:inherit;font-size:15px;font-weight:650;text-align:left;cursor:pointer}
-.next-ex-list button span{overflow-wrap:anywhere}
+.next-ex-list button span{overflow-wrap:break-word}
 .next-ex-list button small{color:var(--muted);font-size:12.5px;font-weight:700;white-space:nowrap;flex-shrink:0}
 /* Calendário minimalista */
 .mini-cal-card{padding:15px 17px 11px}
 .mini-cal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
-.mini-cal-head h2{margin:0;font-size:16px;text-transform:capitalize;overflow-wrap:anywhere}
+.mini-cal-head h2{margin:0;font-size:16px;text-transform:capitalize;overflow-wrap:break-word}
 .mini-cal-open{flex-shrink:0;background:none;border:0;color:var(--cobalt);font:inherit;font-size:13.5px;font-weight:800;cursor:pointer;padding:6px 2px}
 .mini-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
 .mini-dow{text-align:center;color:var(--muted);font-size:10.5px;font-weight:850;padding:2px 0}
@@ -407,7 +407,7 @@ img{max-width:100%}
 /* Volume semanal */
 .volume-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
 .volume-head h2{margin:0}
-.volume-value{margin:4px 0 0;font-size:42px;line-height:1.05;font-weight:950;letter-spacing:-1px;color:var(--cobalt);overflow-wrap:anywhere}
+.volume-value{margin:4px 0 0;font-size:42px;line-height:1.05;font-weight:950;letter-spacing:-1px;color:var(--cobalt);overflow-wrap:break-word}
 .volume-note{margin:5px 0 0}
 .volume-metrics{margin-top:14px}
 .volume-metrics .metric{background:var(--bg);border:1px solid var(--line)}
@@ -494,14 +494,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
   outline:3px solid color-mix(in srgb,var(--cobalt) 55%,transparent);outline-offset:2px}
 /* BUG DO PRINT: resumo do dia / histórico — nome em linha própria, séries quebram */
 .logline{display:block;padding:11px 0;border-bottom:1px dashed var(--line);font-size:14.5px;max-width:100%}
-.day-ex-name{display:block;font-weight:850;line-height:1.35;overflow-wrap:anywhere;word-break:normal;margin-bottom:7px}
+.day-ex-name{display:block;font-weight:850;line-height:1.35;overflow-wrap:break-word;word-break:normal;margin-bottom:7px}
 .day-ex-sets{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
 .set-pill{display:inline-flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:999px;
   padding:5px 10px;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hist-line{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
 .hist-date{font-weight:900;color:var(--cobalt);white-space:nowrap;padding-top:5px;font-variant-numeric:tabular-nums}
 .hist-del{position:static}
-.day-detail summary{font-size:15.5px;line-height:1.4;overflow-wrap:anywhere;padding-block:6px}
+.day-detail summary{font-size:15.5px;line-height:1.4;overflow-wrap:break-word;padding-block:6px}
 details{max-width:100%}
 .nowrap{white-space:normal}
 /* números tabulares, volume com gradiente cobalto */
@@ -604,11 +604,11 @@ body{background:var(--bg)}
 .metric span{color:var(--muted)}
 .hero .metric span{color:#c7cedb}
 button:disabled{opacity:.45;cursor:not-allowed}
-.set-pill{white-space:normal;overflow-wrap:anywhere;max-width:100%}
-.next-ex-list button small{white-space:normal;text-align:right;overflow-wrap:anywhere}
-.chart-chip b{white-space:normal;overflow-wrap:anywhere}
+.set-pill{white-space:normal;overflow-wrap:break-word;max-width:100%}
+.next-ex-list button small{white-space:normal;text-align:right;overflow-wrap:break-word}
+.chart-chip b{white-space:normal;overflow-wrap:break-word}
 .drawer-profile .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
-.banner,.modal-card h2,.video{overflow-wrap:anywhere}
+.banner,.modal-card h2,.video{overflow-wrap:break-word}
 .mini-day.future{opacity:.75}
 .timer-settings label{min-height:40px}
 @media (prefers-color-scheme:dark){
@@ -645,10 +645,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .bm-primary{fill:var(--bm-primary)}
 .bm-label{fill:var(--bm-label);font-size:46px;font-weight:800;letter-spacing:10px}
 .bm-parts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:14px}
-.bm-part{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 13px;font-weight:800;font-size:13px;min-height:42px;max-width:100%;overflow-wrap:anywhere}
+.bm-part{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 13px;font-weight:800;font-size:13px;min-height:42px;max-width:100%;overflow-wrap:break-word}
 .bm-part.active{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
 .bm-kicker{margin:14px 0 4px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.bm-primary-name{margin:0;font-size:19px;font-weight:800;letter-spacing:-.2px;overflow-wrap:anywhere}
+.bm-primary-name{margin:0;font-size:19px;font-weight:800;letter-spacing:-.2px;overflow-wrap:break-word}
 .bm-legend{margin:8px 0 0;font-size:13px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
 .bm-swatch{display:inline-block;width:14px;height:14px;border-radius:3px;background:#1a35b8;flex:0 0 auto}
 .bm-swatch.faded{background:#466ad6;margin-left:10px}
@@ -658,5 +658,128 @@ button:disabled{opacity:.45;cursor:not-allowed}
 :root[data-theme="light"] .bm-swatch{background:#1a35b8}
 :root[data-theme="light"] .bm-swatch.faded{background:#466ad6}
 .bm-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}
-.bm-chips span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.bm-chips span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:700;overflow-wrap:break-word}
 @media (prefers-reduced-motion:reduce){.bm-group path{transition:none!important}}
+
+/* ============================================================
+   TEXTO VERTICAL — correção 2026-12-26 (visual-qa)
+   Causa: overflow-wrap:anywhere faz o min-content virar 1 letra;
+   somado a *{min-width:0} e flex/grid espremendo, o nome colapsava
+   numa coluna de uma letra ("Cadeira extensora" no Resumo, onde a
+   prescrição longa ao lado roubava a largura).
+   Regra nova em todo o app:
+   1) quebra só entre palavras (break-word, nunca anywhere);
+   2) nome tem piso de largura (flex-basis/min-width em rem);
+   3) quando não cabe lado a lado, o layout EMPILHA antes de espremer;
+   4) ellipsis só onde já era intencional (nome de perfil, foco do menu).
+   ============================================================ */
+*,*::before,*::after{overflow-wrap:break-word;word-break:normal;hyphens:none}
+html,body{max-width:100%}
+h1,h2,h3,.detail-title,.hero h1,.hero p,.meta,.small,.muted,
+.ex-item-main b,.ex-item-main small,.next-focus,.day-ex-name,
+.day-detail summary,.bm-primary-name,.modal-card h2,.modal-card p,
+.banner,.notice,.upload-box b,.upload-box small{overflow-wrap:break-word;word-break:normal}
+
+/* Resumo > próximo treino expandido: nome em linha própria,
+   prescrição embaixo — nunca disputando a mesma linha no celular. */
+.next-ex-list button{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;align-items:start}
+.next-ex-list button span{min-width:min(11rem,100%);line-height:1.35}
+.next-ex-list button small{text-align:left;line-height:1.4;white-space:normal}
+@media (min-width:641px){
+  .next-ex-list button{grid-template-columns:minmax(12rem,1fr) auto;align-items:baseline}
+  .next-ex-list button small{text-align:right;max-width:24rem}
+}
+.next-main{flex:1 1 10rem;min-width:min(10rem,100%)}
+.next-name{min-width:0}
+
+/* Listas de treino + busca: nome com piso; PR/chevron descem
+   para a linha de baixo antes de espremer o nome. */
+.ex-item{flex-wrap:wrap}
+.ex-item-main{flex:1 1 11rem;min-width:min(11rem,100%)}
+.ex-pr{margin-left:auto;flex-shrink:0}
+.ex-item .drawer-chev{flex-shrink:0}
+
+/* Recordes + detalhe + modal de PR: valor empilha se precisar. */
+.pr{flex-wrap:wrap}
+.pr>span{flex:1 1 11rem;min-width:min(11rem,100%);line-height:1.35}
+.pr>b{flex-shrink:0}
+
+/* Biblioteca (onboarding): nome com piso, "+" fixo à direita. */
+.library-list button{grid-template-columns:minmax(min(11rem,100%),1fr) auto}
+.library-list span,.library-list small{min-width:0;line-height:1.35}
+.library-groups .chip{flex:0 0 auto;white-space:nowrap}
+
+/* Onboarding: ícone fixo, texto nunca abaixo da maior palavra. */
+.onboard-card{grid-template-columns:54px minmax(0,1fr)}
+.onboard-card b,.onboard-card small{min-width:0;line-height:1.4}
+
+/* Draft/revisão: foco empilha abaixo de "Treino X" se apertar. */
+.draft-head{flex-wrap:wrap}
+.draft-head b{flex:0 0 auto}
+.draft-head input{flex:1 1 10rem;min-width:min(10rem,100%)}
+.draft-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:520px){.draft-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Drawer: rótulo com piso; perfil com ellipsis contido no espaço real. */
+.drawer-label{flex:1 1 8rem;min-width:min(8rem,100%)}
+.drawer-profile .profile-text{flex:1 1 7rem;min-width:min(7rem,100%)}
+.profile-name,.profile-name-static,.drawer-profile .sub{max-width:100%}
+.drawer-label small{max-width:100%}
+
+/* Topo: ações descem antes de espremer a marca. */
+.top{flex-wrap:wrap}
+.top>div:first-child{flex:1 1 10rem;min-width:min(10rem,100%)}
+.top-actions{flex-wrap:wrap;margin-left:auto}
+.profile-head{flex-wrap:wrap}
+.profile-text{flex:1 1 8rem;min-width:min(8rem,100%)}
+
+/* Busca: campo com piso, "Limpar" empilha em tela muito estreita. */
+.search-row{flex-wrap:wrap}
+.search-row .search{flex:1 1 9rem;min-width:min(9rem,100%)}
+.search-row .ghost{flex-shrink:0}
+
+/* Cabeçalhos de calendário/volume: título com piso, ação ao lado. */
+.cal-head,.mini-cal-head,.volume-head{flex-wrap:wrap}
+.cal-head h2{flex:1 1 10rem;min-width:min(10rem,100%);text-align:center}
+.mini-cal-head h2{flex:1 1 9rem;min-width:min(9rem,100%)}
+.volume-head h2{flex:1 1 9rem;min-width:min(9rem,100%)}
+.volume-value{overflow-wrap:break-word}
+
+/* Métricas (Resumo/recordes/hero): 3 colunas sem espremer a palavra. */
+.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metric{min-width:0}
+.metric b,.metric span{display:block;overflow-wrap:break-word;word-break:normal}
+@media (max-width:430px){
+  .metric{padding:11px 8px}
+  .metric span{font-size:11px;line-height:1.3}
+}
+
+/* Chips do gráfico: empilham em vez de virar coluna de letras. */
+.chart-chip{flex:1 1 7.5rem;min-width:min(7.5rem,100%)}
+.chart-chip small{white-space:normal;line-height:1.3}
+.chart-chip b{white-space:normal;line-height:1.3}
+.chart-readout{overflow-wrap:break-word}
+
+/* Calendário/resumo do dia + histórico: nome em linha própria (já era),
+   pílulas quebram entre tokens, nunca letra a letra. */
+.day-ex-name{overflow-wrap:break-word;word-break:normal}
+.set-pill{max-width:100%;overflow-wrap:break-word;word-break:normal}
+.hist-line{grid-template-columns:auto minmax(0,1fr) auto}
+.hist-date{flex-shrink:0}
+
+/* Botões/chips com texto longo: quebram entre palavras dentro do botão. */
+.ghost,.primary,.chip,.video,.technique,.bm-part,.bm-chips span{
+  max-width:100%;white-space:normal;text-align:center;line-height:1.35;overflow-wrap:break-word}
+.row{flex-wrap:wrap}
+.form{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:360px){.form{grid-template-columns:minmax(0,1fr)}}
+input,select,textarea{min-width:0;max-width:100%}
+footer{overflow-wrap:break-word}
+
+/* Resíduos da auditoria visual-qa (2ª passada) */
+.next-line{flex-wrap:wrap}
+@container (max-width:340px){.volume-metrics{grid-template-columns:1fr 1fr}}
+.chart-chip{flex:1 1 6rem;min-width:min(6rem,100%)}
+.video{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.form .primary{grid-column:1/-1}
