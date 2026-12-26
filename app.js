@@ -719,6 +719,16 @@ function onboardingHTML(){
  }else if(onboardingStep==="ai"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Usar sua IA preferida</h2>
   <p class="muted">Copie o prompt, complete com seu treino na IA que você usa e cole a resposta aqui.</p>
+  <details class="howto"><summary>Como funciona</summary>
+   <ol class="howto-steps">
+    <li>Abra a IA da sua preferência (ChatGPT, Claude, Gemini…).</li>
+    <li>Anexe o PDF ou uma foto da sua ficha de treino.</li>
+    <li>Cole o prompt abaixo na conversa com a IA.</li>
+    <li>Copie a resposta que a IA gerar.</li>
+    <li>Cole a resposta aqui embaixo.</li>
+    <li>Revise os exercícios e salve seu treino.</li>
+   </ol>
+  </details>
   <textarea id="aiPrompt" class="textarea" rows="9" readonly>${esc(window.TGAWorkoutParser.AI_PROMPT)}</textarea>
   <button class="primary" id="copyPrompt" type="button">Copiar prompt</button>
   <label class="field-label" for="aiResponse">Resposta da IA</label>
