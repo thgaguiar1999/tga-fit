@@ -1,0 +1,4 @@
+# Fonte do backend e exemplos não vão pro deploy público (sem segredo aqui,
+# mas schema/exemplo não precisam ficar expostos no site).
+supabase/
+*.example
