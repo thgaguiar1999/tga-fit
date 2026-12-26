@@ -240,6 +240,7 @@ function renderDrawer(){
      <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar com Google":"Demo local")}</span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerInstall" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="drawer-label">Adicionar à tela principal<small>iPhone e Android, passo a passo</small></span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
    </div>`;
   d.classList.toggle("open",drawerOpen); sc.classList.toggle("open",drawerOpen);
@@ -253,6 +254,7 @@ function renderDrawer(){
   $("#drawerExport").addEventListener("click",()=>{closeDrawer();openExportProgress();});
   $("#drawerSettings").addEventListener("click",()=>{closeDrawer();openSettings();});
   $("#drawerAuth").addEventListener("click",()=>{closeDrawer();$("#authBtn").click();});
+  $("#drawerInstall").addEventListener("click",()=>{closeDrawer();openInstallHelp();});
 }
 function onAvatarChosen(ev){
   const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(!file) return;
@@ -2608,6 +2610,62 @@ async function openApiKeys(){
   setAiConnection(remaining,remaining?aiConnection.name:"");
   showBanner("Chave revogada.",true); openApiKeys();
  }));
+}
+// ===== Adicionar à tela principal (iPhone/Android) =====
+let deferredInstallPrompt=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstallPrompt=e;});
+window.addEventListener("appinstalled",()=>{deferredInstallPrompt=null;});
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  window.addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{});});
+}
+const INSTALL_ICONS={
+ share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M8.5 7 12 3.5 15.5 7"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/></svg>',
+ scroll:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v13M7 12.5 12 17.5l5-5"/><path d="M5 21h14"/></svg>',
+ plusSquare:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.5v7M8.5 12h7"/></svg>',
+ dots:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>',
+ install:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10M8 10.5 12 14.5l4-4"/><path d="M4.5 19.5h15"/></svg>',
+ check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5 10 18 19.5 6.5"/></svg>'
+};
+function installSteps(steps){
+ return `<ol class="install-steps">${steps.map(([icon,text],i)=>`<li><span class="install-ico">${INSTALL_ICONS[icon]}</span><span class="install-step-text"><b>${i+1}.</b> ${text}</span></li>`).join("")}</ol>`;
+}
+function openInstallHelp(){
+ const standalone=(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||navigator.standalone===true;
+ const ua=navigator.userAgent||"";
+ const isIOS=/iPhone|iPad|iPod/i.test(ua)||(/Macintosh/i.test(ua)&&navigator.maxTouchPoints>1);
+ const isAndroid=/Android/i.test(ua);
+ const iphone=`<section class="install-card${isIOS?" is-current":""}">
+   <h3>iPhone ${isIOS?'<span class="install-badge">seu aparelho</span>':""}</h3>
+   <p class="small muted">Abra este site no <strong>Safari</strong> e faça:</p>
+   ${installSteps([
+     ["share","Toque em <strong>Compartilhar</strong> — o quadradinho com a seta pra cima, embaixo da tela."],
+     ["scroll","<strong>Role a lista pra baixo</strong> com o dedo."],
+     ["plusSquare","Toque em <strong>Adicionar à Tela de Início</strong>."],
+     ["check","Toque em <strong>Adicionar</strong>, no canto de cima. Pronto: o ícone do TGA Fit aparece na tela principal."]
+   ])}
+ </section>`;
+ const android=`<section class="install-card${isAndroid?" is-current":""}">
+   <h3>Android ${isAndroid?'<span class="install-badge">seu aparelho</span>':""}</h3>
+   <p class="small muted">Abra este site no <strong>Chrome</strong> e faça:</p>
+   ${installSteps([
+     ["dots","Toque nos <strong>três pontinhos ⋮</strong>, no canto de cima."],
+     ["install","Toque em <strong>Instalar app</strong>. Se não aparecer, toque em <strong>Adicionar à tela inicial</strong>."],
+     ["check","Confirme em <strong>Instalar</strong> ou <strong>Adicionar</strong>. Pronto: o ícone do TGA Fit aparece na tela principal."]
+   ])}
+ </section>`;
+ showModal("Adicionar à tela principal",`
+  ${standalone?`<p class="small"><strong>Você já está usando o TGA Fit pela tela principal.</strong> Não precisa fazer nada.</p>`:`<p class="small muted">O TGA Fit vira um ícone no seu celular, igual a um app — sem baixar nada de loja.</p>`}
+  ${deferredInstallPrompt&&!standalone?`<div class="row"><button class="primary wide" id="installNow" type="button">Instalar agora</button></div>`:""}
+  ${isAndroid?android+iphone:iphone+android}`);
+ const btn=$("#installNow");
+ if(btn)btn.addEventListener("click",async()=>{
+   if(!deferredInstallPrompt)return;
+   const promptEvent=deferredInstallPrompt; deferredInstallPrompt=null;
+   try{ await promptEvent.prompt(); const choice=await promptEvent.userChoice;
+     if(choice&&choice.outcome==="accepted"){closeModal();showBanner("TGA Fit adicionado à tela principal.",true);}
+     else openInstallHelp();
+   }catch(e){ openInstallHelp(); }
+ });
 }
 function openSettings(){
  showModal("Ajustes",`
