@@ -236,9 +236,9 @@ function inferWorkoutFocus(letter){
 function saveWorkoutMeta(){ try{localStorage.setItem("tga-workout-meta",JSON.stringify(workoutMeta))}catch(e){} }
 function sanitizeData(){
   exercises=(Array.isArray(exercises)?exercises:[]).filter(e=>e&&typeof e.name==="string"&&e.name.trim()&&"ABCDEF".includes(e.workout)).slice(0,500)
-    .map((e,i)=>({...e,name:clamp(e.name,110),position:Number(e.position)||i+1,sets_reps:clamp(e.sets_reps,60),technique:clamp(e.technique,90),rest:clamp(e.rest,30),plan_load:clamp(e.plan_load,60),video_author:clamp(e.video_author,60)}));
+    .map((e,i)=>({...e,name:clamp(e.name,110),key:clamp(e.key,110),position:Number(e.position)||i+1,sets_reps:clamp(e.sets_reps,60),technique:clamp(e.technique,90),rest:clamp(e.rest,30),plan_load:clamp(e.plan_load,60),video_author:clamp(e.video_author,60)}));
   logs=(Array.isArray(logs)?logs:[]).filter(l=>l&&/^\d{4}-\d{2}-\d{2}$/.test(l.date)&&isoOf(parseISO(l.date))===l.date&&typeof l.exercise_name==="string").slice(-5000)
-    .map(l=>({...l,exercise_name:clamp(l.exercise_name,110),workout:"ABCDEF".includes(l.workout)?l.workout:"A",set_label:clamp(l.set_label,20),reps:clamp(l.reps,30),load_kg:Math.min(Math.max(Number(l.load_kg)||0,0),2000)}));
+    .map(l=>({...l,exercise_name:clamp(l.exercise_name,110),key:clamp(l.key,110),workout:"ABCDEF".includes(l.workout)?l.workout:"A",set_label:clamp(l.set_label,20),reps:clamp(l.reps,30),load_kg:Math.min(Math.max(Number(l.load_kg)||0,0),2000)}));
 }
 function loadLocalData(){
   try{
@@ -278,7 +278,7 @@ async function importSeedInner(){
 
 function exerciseCountInWeek(iso){
   const mon=isoOf(mondayOf(iso)), sun=addDays(mon,6);
-  const set=new Set(logs.filter(l=>l.date>=mon&&l.date<=sun).map(l=>l.date+"|"+l.exercise_name));
+  const set=new Set(logs.filter(l=>l.date>=mon&&l.date<=sun).map(l=>l.date+"|"+logIdentity(l)));
   return set.size;
 }
 function sessionsInWeek(iso){
@@ -324,13 +324,13 @@ function nextWorkout(){
   return workouts[(idx+1)%workouts.length];
 }
 function prOf(ex){
-  const mine=logs.filter(l=>l.exercise_name===ex.name && Number(l.load_kg)>0 && Number(l.load_kg)<=2000);
+  const mine=logsOfExercise(ex).filter(l=>Number(l.load_kg)>0 && Number(l.load_kg)<=2000);
   if(!mine.length) return null;
   return Math.max(...mine.map(l=>Number(l.load_kg)));
 }
 function historyOf(ex){
   const byDate={};
-  logs.filter(l=>l.exercise_name===ex.name).forEach(l=>{ (byDate[l.date]=byDate[l.date]||[]).push(l); });
+  logsOfExercise(ex).forEach(l=>{ (byDate[l.date]=byDate[l.date]||[]).push(l); });
   return Object.keys(byDate).sort().reverse().map(date=>({date,sets:byDate[date]}));
 }
 // ===== Gráfico de progressão (legível no iPhone) =====
@@ -415,7 +415,29 @@ const LIBRARY={
  "Pernas":["Agachamento livre","Leg press 45°","Hack squat","Afundo","Agachamento búlgaro","Cadeira extensora","Mesa flexora","Flexor sentado","Stiff","Elevação pélvica / hip thrust","Cadeira abdutora","Cadeira adutora"],
  "Panturrilha e core":["Panturrilha em pé","Panturrilha sentado","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
 };
-function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()}
+function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ")}
+// Casamento log↔exercício: por KEY quando os dois têm key (o nome do log
+// pode divergir do nome do exercício — ex.: exercício "Supino inclinado
+// smith ou máquina" × log "Supino inclinado smith", mesma key). Sem key
+// de um dos lados, fallback por nome normalizado (sem acento/caixa/espaços).
+function logMatchesExercise(l,ex){
+  if(!l||!ex) return false;
+  if(l.key&&ex.key) return l.key===ex.key;
+  const n=normalizeName(ex.name);
+  return !!n&&normalizeName(l.exercise_name)===n;
+}
+function logsOfExercise(ex){ return logs.filter(l=>logMatchesExercise(l,ex)); }
+function logIdentity(l){ return l.key?"k:"+l.key:"n:"+normalizeName(l.exercise_name); }
+function exerciseForLog(l){
+  if(l.key){
+    const byKey=exercises.filter(e=>e.key===l.key);
+    const same=byKey.find(e=>e.workout===l.workout);
+    if(same||byKey.length) return same||byKey[0];
+  }
+  const n=normalizeName(l.exercise_name);
+  const byName=exercises.filter(e=>normalizeName(e.name)===n);
+  return byName.find(e=>e.workout===l.workout)||byName[0]||null;
+}
 // ===== Mapa corporal — corpo contínuo único, como o dashboard principal =====
 // UMA silhueta atlética contínua por vista (cabeça-pescoço-ombros-braços-
 // mãos-tronco-quadril-pernas-pés conectados). Os músculos são regiões
@@ -670,7 +692,7 @@ function mutantThreshold(ex){
  if(/panturrilha/.test(n))return 400; return 500;
 }
 function lastLoadFor(ex){
- const mine=logs.filter(l=>l.exercise_name===ex.name&&Number(l.load_kg)>0).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ const mine=logsOfExercise(ex).filter(l=>Number(l.load_kg)>0).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
  return mine[0]?.load_kg||"";
 }
 
@@ -962,8 +984,8 @@ function calendarHTML(){
       // Ordem de execução: position do exercício no treino (planilha),
       // nunca alfabética; desconhecido mantém ordem do primeiro registro.
       const dayOrder=Object.keys(byEx).map((name,i)=>{
-        const ex=exercises.find(e=>e.name===name&&e.workout===dayLogs[0].workout)
-              ||exercises.find(e=>e.name===name);
+        // posição pela key do log (nome do log pode divergir do exercício)
+        const ex=byEx[name].map(l=>exerciseForLog(l)).find(Boolean);
         return {name,i,pos:ex?Number(ex.position)||999:999};
       }).sort((a,b)=>a.pos-b.pos||a.i-b.i).map(o=>o.name);
       detail=`<details open class="day-detail"><summary>${fmtDate(selectedDay)} · Treino ${esc(dayLogs[0].workout)} · ${Object.keys(byEx).length} ${Object.keys(byEx).length===1?"exercício":"exercícios"}</summary>${
@@ -1013,7 +1035,7 @@ function exerciseDetailHTML(ex){
     </div>
     <div class="card"><h2>Progressão</h2>${chartSVG(ex)}
       ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
-        hist.map(h=>`<div class="logline hist-line"><span class="hist-date">${fmtShort(h.date)}</span><span class="day-ex-sets">${h.sets.map(s=>`<span class="set-pill">${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span><button class="icon-btn hist-del" data-delete-day="${h.date}" data-delete-name="${esc(ex.name)}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
+        hist.map(h=>`<div class="logline hist-line"><span class="hist-date">${fmtShort(h.date)}</span><span class="day-ex-sets">${h.sets.map(s=>`<span class="set-pill">${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span><button class="icon-btn hist-del" data-delete-day="${h.date}" data-delete-name="${esc(ex.name)}" data-delete-key="${esc(ex.key||"")}" data-delete-workout="${esc(ex.workout||"")}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
       }</details>`:`<p class="small muted">Sem registro ainda.</p>`}
     </div>
   </section>`;
@@ -1023,9 +1045,17 @@ function bindExerciseActions(scope){
  scope.querySelectorAll("[data-delete-day]").forEach(btn=>btn.addEventListener("click",async()=>{
   if(btn.disabled)return; btn.disabled=true;
   const name=btn.dataset.deleteName, date=btn.dataset.deleteDay;
+  const ex=exercises.find(e=>e.key&&e.key===btn.dataset.deleteKey&&e.workout===btn.dataset.deleteWorkout)
+        ||exercises.find(e=>e.name===name)||{name,key:btn.dataset.deleteKey||""};
   if(!confirm("Apagar os registros de "+name+" em "+fmtDate(date)+"?")){btn.disabled=false;return}
-  if(sb&&user){const {error}=await sb.from("logs").delete().eq("user_id",user.id).eq("exercise_name",name).eq("date",date);if(error){btn.disabled=false;showBanner("Erro ao apagar: "+esc(error.message));return}}
-  logs=logs.filter(l=>!(l.exercise_name===name&&l.date===date)); if(!sb)saveLocalData(); render(); showBanner("Registros apagados.",true);
+  const doomed=logs.filter(l=>l.date===date&&logMatchesExercise(l,ex));
+  if(sb&&user){
+    const keys=[...new Set(doomed.map(l=>l.key).filter(Boolean))];
+    const names=[...new Set(doomed.filter(l=>!l.key).map(l=>l.exercise_name))];
+    for(const k of keys){const {error}=await sb.from("logs").delete().eq("user_id",user.id).eq("key",k).eq("date",date);if(error){btn.disabled=false;showBanner("Erro ao apagar: "+esc(error.message));return}}
+    for(const n of names){const {error}=await sb.from("logs").delete().eq("user_id",user.id).eq("exercise_name",n).eq("date",date);if(error){btn.disabled=false;showBanner("Erro ao apagar: "+esc(error.message));return}}
+  }
+  logs=logs.filter(l=>!(l.date===date&&logMatchesExercise(l,ex))); if(!sb)saveLocalData(); render(); showBanner("Registros apagados.",true);
  }));
  scope.querySelectorAll("[data-copy-video]").forEach(btn=>btn.addEventListener("click",async()=>{
   try{await navigator.clipboard.writeText(btn.dataset.copyVideo);showBanner("✓ Link de execução copiado.",true)}
@@ -1357,7 +1387,7 @@ function monthlyRankingHTML(){
  const now=new Date(), ym=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
  const mine=logs.filter(l=>String(l.date).startsWith(ym));
  const sessions=new Set(mine.map(l=>l.date)).size;
- const exs=new Set(mine.map(l=>l.date+"|"+l.exercise_name)).size;
+ const exs=new Set(mine.map(l=>l.date+"|"+logIdentity(l))).size;
  const month=now.toLocaleDateString("pt-BR",{month:"long"});
  return `<div class="card"><h2 style="text-transform:capitalize">${esc(month)} em números</h2><div class="metrics"><div class="metric"><b>${sessions}</b><span>sessões no mês</span></div><div class="metric"><b>${exs}</b><span>exercícios no mês</span></div><div class="metric"><b>${weekStreak()}</b><span>semanas de ofensiva</span></div></div></div>`;
 }
