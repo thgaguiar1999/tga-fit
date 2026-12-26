@@ -279,7 +279,7 @@ async function importSeedInner(){
   if(error){ showBanner("Erro ao importar exercícios: "+esc(error.message)); await loadFromSupabase(); render(); return; }
   const logRows=seed.logs.map(l=>({user_id:user.id,date:l.date,workout:l.workout,exercise_name:l.exercise_name,key:l.key,set_label:l.set_label,load_kg:l.load_kg,reps:l.reps,notes:l.notes}));
   ({error}=await sb.from("logs").insert(logRows));
-  if(error){ showBanner("Exercícios importados, registros falharam: "+esc(error.message)); await loadFromSupabase(); render(); return; }
+  if(error){ showBanner("Exercícios importados, mas os registros falharam: "+esc(error.message)); await loadFromSupabase(); render(); return; }
   seed.workouts.forEach(w=>workoutMeta[w.letter]={day:w.day,focus:w.focus}); saveWorkoutMeta();
   hideBanner(); await loadFromSupabase(); tab="Resumo"; render();
   showBanner("Treino importado para a sua conta.",true);
@@ -548,7 +548,7 @@ const LIBRARY={
  "Ombros":["Desenvolvimento com halteres","Elevação lateral","Elevação frontal","Crucifixo invertido","Face pull","Encolhimento"],
  "Braços":["Rosca direta","Rosca alternada","Rosca martelo","Rosca scott","Tríceps corda","Tríceps francês","Tríceps testa","Mergulho nas paralelas"],
  "Pernas":["Agachamento livre","Leg press 45°","Hack squat","Afundo","Agachamento búlgaro","Cadeira extensora","Mesa flexora","Flexor sentado","Stiff","Elevação pélvica / hip thrust","Cadeira abdutora","Cadeira adutora"],
- "Panturrilha e core":["Panturrilha em pé","Panturrilha sentado","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
+ "Panturrilha e core":["Panturrilha em pé","Panturrilha sentada","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
 };
 function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim().replace(/\s+/g," ")}
 // ===== Vídeos de execução: catálogo real (seed 50 + partes) =====
@@ -1080,7 +1080,7 @@ async function onWorkoutFileChosen(file){
  try{
   parsed=validateWorkoutFileData(JSON.parse(await file.text()));
  }catch(err){
-  showBanner("Não consegui importar esse arquivo: "+esc(err&&err.message?err.message:"arquivo inválido")+" Nada foi alterado.");
+  showBanner("Não consegui importar esse arquivo: "+esc(err&&err.message?err.message:"arquivo inválido.")+" Nada foi alterado.");
   return;
  }
  const letters=[...new Set(parsed.rows.map(e=>e.workout))].sort();
@@ -1227,7 +1227,7 @@ async function openWorkoutHistory(){
   const h=(workoutHistoryCache||[])[Number(b.dataset.restoreHistory)]; if(!h)return;
   confirmWorkoutSwap({
    title:"Restaurar treino anterior?",
-   text:"O treino de "+fmtDate(h.date)+" ("+h.exercises.length+" exercícios) volta a ser o atual. "+
+   text:"O treino de "+fmtDate(h.date)+" ("+h.exercises.length+" exercício(s)) volta a ser o atual. "+
         "O treino de hoje vai para o histórico da sua conta e nenhuma carga registrada é apagada.",
    confirmLabel:"Restaurar e guardar o atual",saveCurrentFile:exercises.length>0,
    onConfirm:async()=>{
@@ -1262,7 +1262,7 @@ function onboardingHTML(){
  let body="";
  if(onboardingStep==="choose"){
   body=`<div class="onboard-grid">
-   <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Importar PDF com texto</b><small>Funciona em PDF com texto selecionável. Foto/scan sem texto não é reconhecido.</small></button>
+   <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Importar PDF com texto</b><small>Funciona em PDF com texto selecionável. Foto ou scan sem texto não é reconhecido.</small></button>
    <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
    <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
@@ -1270,7 +1270,7 @@ function onboardingHTML(){
   ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
-  <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto pra ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
+  <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto para ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
   <label class="upload-box"><input id="pdfInput" type="file" accept="application/pdf,.pdf" hidden><b>${pdfBusy?"Lendo PDF…":"Escolher PDF do treino"}</b><small>Toque para procurar nos arquivos</small></label>
   ${onboardingMessage?`<div class="notice">${onboardingMessage}</div>`:""}
   <div class="row"><button class="ghost" data-onboard="ai" type="button">Usar minha IA</button><button class="ghost" data-onboard="manual" type="button">Montar manualmente</button></div></div>`;
@@ -1357,8 +1357,8 @@ async function saveDraftInner(){
   busy=false; // libera para o clique de confirmação
   confirmWorkoutSwap({
    title:"Substituir o treino atual?",
-   text:"O novo treino ("+rows.length+" exercícios em "+draftWorkouts.length+" treino(s)) vira o atual. "+
-        "O treino de hoje ("+oldCount+" exercícios em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos da sua conta, "+
+   text:"O novo treino ("+rows.length+" exercício(s) em "+draftWorkouts.length+" treino(s)) vira o atual. "+
+        "O treino de hoje ("+oldCount+" exercício(s) em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos da sua conta, "+
         "e nenhuma carga registrada é apagada.",
    confirmLabel:"Confirmar substituição",saveCurrentFile:true,
    onConfirm:async()=>{
@@ -1582,7 +1582,7 @@ function calendarHTML(){
         return {name,i,pos:ex?Number(ex.position)||999:999};
       }).sort((a,b)=>a.pos-b.pos||a.i-b.i).map(o=>o.name);
       detail=`<details open class="day-detail"><summary>${fmtDate(selectedDay)} · Treino ${esc(dayLogs[0].workout)} · ${Object.keys(byEx).length} ${Object.keys(byEx).length===1?"exercício":"exercícios"}</summary>${
-        dayOrder.map(name=>[name,sortSetsExecution(byEx[name])]).map(([name,sets])=>`<div class="logline day-ex"><span class="day-ex-name">${esc(name)}</span><span class="day-ex-sets">${sets.map(s=>`<span class="set-pill">${esc(s.set_label||"")} · ${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span></div>`).join("")
+        dayOrder.map(name=>[name,sortSetsExecution(byEx[name])]).map(([name,sets])=>`<div class="logline day-ex"><span class="day-ex-name">${esc(name)}</span><span class="day-ex-sets">${sets.map(s=>`<span class="set-pill">${s.set_label?esc(s.set_label)+" · ":""}${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span></div>`).join("")
       }</details>`;
     }else{
       detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança e sem quebrar a ofensiva.":"nenhum treino registrado."}</p>`;
@@ -1590,7 +1590,7 @@ function calendarHTML(){
   }
   return `<div class="card"><div class="cal-head"><button class="ghost" id="calPrev" type="button">‹</button><h2 style="margin:0;text-transform:capitalize">${esc(monthName)}</h2><button class="ghost" id="calNext" type="button">›</button></div>
   <div class="cal">${cells}</div>
-  <p class="small muted">☾ descanso de Natal protegido (25–27/12). Toque num dia para ver o resumo.</p>${detail}</div>`;
+  <p class="small muted">☾ Descanso de Natal protegido (25–27/12). Toque num dia para ver o resumo.</p>${detail}</div>`;
 }
 function exerciseListItem(ex,i){
   const pr=prOf(ex);
@@ -1623,7 +1623,7 @@ function exerciseDetailHTML(ex){
     <div class="card"><h2>Execução</h2>
       ${bodyMapCardHTML(ex)}
       ${ex.technique?`<p class="meta detail-meta">Técnica: ${techniqueHTML(ex.technique)}</p>`:""}
-      ${safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener noreferrer">Ver execução · ${esc(ex.video_author||videoForExercise(ex.name)?.author||"")}</a><button class="ghost" data-copy-video="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
+      ${safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener noreferrer">Ver execução${(ex.video_author||videoForExercise(ex.name)?.author)?" · "+esc(ex.video_author||videoForExercise(ex.name)?.author):""}</a><button class="ghost" data-copy-video="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
       <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
       ${partVideosHTML(ex)}
     </div>
@@ -1689,7 +1689,7 @@ function bindExerciseActions(scope){
  }));
  scope.querySelectorAll("[data-pr]").forEach(btn=>btn.addEventListener("click",()=>{
   const ex=exercises.find(e=>e.name===btn.dataset.pr); if(!ex)return; const hist=historyOf(ex);
-  showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
+  showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registrada(s). Toque em Histórico no exercício para ver série a série.</p>`);
  }));
  scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
   if(btn.disabled)return; btn.disabled=true;
