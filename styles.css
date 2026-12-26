@@ -1004,3 +1004,13 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 :root[data-theme="dark"] .login-status.is-error{color:#ff9a8a}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .login-status.is-error{color:#ff9a8a}}
 @media (max-width:360px){.login-row button{flex:1 1 100%}.login-code{font-size:23px;letter-spacing:.28em}}
+
+/* Pareamento de login: código do app aprovado no Safari */
+.pair-steps{margin:8px 0 12px}
+.pair-code-box{text-align:center;border:1px dashed var(--cobalt);border-radius:16px;padding:16px 12px;margin:10px 0;background:var(--surface)}
+.pair-code{font-size:44px;font-weight:900;letter-spacing:.18em;padding-left:.18em;line-height:1.1;color:var(--ink);word-break:keep-all;white-space:nowrap}
+.pair-open{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;margin-top:12px}
+.pair-approve-input{text-transform:uppercase}
+.login-details summary{cursor:pointer;font-weight:750;font-size:16px;min-height:28px}
+.login-details[open] summary{margin-bottom:8px}
+@media (max-width:360px){.pair-code{font-size:36px;letter-spacing:.12em;padding-left:.12em}}
