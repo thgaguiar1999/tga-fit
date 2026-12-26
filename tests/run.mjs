@@ -158,5 +158,148 @@ test("TESTES.md cita fontes Akita além do Flow", () => {
   assert.ok(t2.includes("github.com/akitaonrails/ai-memory"));
 });
 
+// ---------- Stress test 2026-12-26: bugs seguros viram regressão ----------
+test("stress: lista só de nomes (um por linha) não perde exercícios", () => {
+  const r = parser.parseWorkoutText("Treino A\nSupino reto\nRemada curvada\nAgachamento livre\nRosca direta");
+  assert.deepEqual(r.workouts[0].exercises.map(e => e.name),
+    ["Supino reto", "Remada curvada", "Agachamento livre", "Rosca direta"]);
+  const semCab = parser.parseWorkoutText("Supino reto\nRemada curvada\nAgachamento livre");
+  assert.equal(semCab.exerciseCount, 3);
+  const comDetalhe = parser.parseWorkoutText("Treino A\nSupino reto\n4x10\nRemada curvada\n90s");
+  assert.equal(comDetalhe.workouts[0].exercises[0].sets_reps, "4x10");
+  assert.equal(comDetalhe.workouts[0].exercises[1].rest, "90s");
+});
+test("stress: inglês solto comum reconhece, lixo/XSS não vira exercício", () => {
+  const r = parser.parseWorkoutText("Treino A\nBench press\nLat pulldown\nSquat\nDeadlift\nBicep curl\nShoulder press\nPlank");
+  assert.equal(r.exerciseCount, 7);
+  assert.equal(parser.parseWorkoutText("the quick brown fox jumps over the lazy dog").exerciseCount, 0);
+  const xss = parser.parseWorkoutText("Treino A\nSupino reto <script>alert(1)</script> | 4x10\nRemada curvada");
+  assert.deepEqual(xss.workouts[0].exercises.map(e => e.name), ["Remada curvada"]);
+});
+test("stress: Treino Z não cai no A nem no atual; avisa e ignora a seção", () => {
+  const so = parser.parseWorkoutText("Treino Z\nSupino reto | 4x10");
+  assert.equal(so.exerciseCount, 0);
+  assert.ok(so.warnings.some(w => /Treino Z ignorado/.test(w)));
+  const depois = parser.parseWorkoutText("Treino B\nRemada curvada | 3x12\nTreino Z\nSupino reto | 4x10\nTreino C\nRosca direta");
+  assert.deepEqual(depois.workouts.map(w => w.letter), ["B", "C"]);
+  assert.equal(depois.exerciseCount, 2);
+  const pipe = parser.parseWorkoutText("Treino Z - Peito | Supino reto | 4x10 | 60s | drop | Remada curvada | 3x12 | 60s |");
+  assert.equal(pipe.exerciseCount, 0);
+});
+test("stress: PDF curto válido (2 exercícios) é meaningful; scan vazio não", () => {
+  const curto = parser.parseWorkoutText("Treino A\nSupino reto | 3x10\nRemada curvada | 3x10");
+  assert.equal(curto.exerciseCount, 2);
+  assert.equal(curto.stats.meaningful, true);
+  assert.equal(parser.meaningfulTextStats("   \n  ").meaningful, false);
+  assert.equal(parser.meaningfulTextStats("Ficha de treino\nAluno: Fulano").meaningful, false);
+  assert.ok(app.includes("parsed.exerciseCount<2"), "gate do PDF usa exercícios reconhecidos");
+});
+
+// Executa funções reais do app.js em Node (stubs mínimos, sem jsdom).
+function sliceBetween(start, end) {
+  const i = app.indexOf(start); assert.ok(i >= 0, start);
+  const j = app.indexOf(end, i); assert.ok(j > i, end);
+  return app.slice(i, j);
+}
+function makeApp(env = {}) {
+  const line = (re) => { const m = app.match(re); assert.ok(m, String(re)); return m[0]; };
+  const code = [
+    line(/^const safeVideoUrl=.*$/m),
+    line(/^const clamp=.*$/m),
+    line(/^const esc = .*$/m),
+    line(/^const parseISO = .*$/m),
+    line(/^function isoOf.*$/m),
+    sliceBetween("function validISODate", "function workoutAdherence"),
+    line(/^function normalizeName.*$/m),
+    line(/^const BLOCKED_WORDS=.*$/m),
+    line(/^function isBlockedName.*$/m),
+    app.slice(app.lastIndexOf("function fmtKg")).split("\n")[0],
+    sliceBetween("function validateWorkoutFileData", "async function onWorkoutFileChosen"),
+    sliceBetween("function onboardingHTML", "function reviewHTML"),
+    sliceBetween("function maybeWhatsNew", "applyTheme();"),
+    "return {safeVideoUrl, clamp, fmtKg, validateWorkoutFileData, onboardingHTML, maybeWhatsNew};",
+  ].join("\n");
+  const fn = new Function(
+    "window", "localStorage", "location", "document", "exercises", "showModal",
+    "profile", "sb", "user", "replacingWorkout", "onboardingStep", "onboardingMessage", code);
+  return fn(
+    { TGAWorkoutParser: parser },
+    env.localStorage || { getItem: () => null, setItem: () => {} },
+    env.location || { search: "" },
+    env.document || { querySelector: () => null },
+    env.exercises || [],
+    env.showModal || (() => {}),
+    env.profile || { display_name: "Seu nome" },
+    null, null, false,
+    env.onboardingStep || "choose",
+    env.onboardingMessage || "");
+}
+test("stress: JSON validate — name não-string fora, objeto não vira [object Object]", () => {
+  const { validateWorkoutFileData } = makeApp();
+  const r = validateWorkoutFileData({ type: "tga-fit-treino", exercises: [
+    { workout: "A", name: { x: 1 }, sets_reps: "4x10" },
+    { workout: "A", name: 123, sets_reps: "4x10" },
+    { workout: "A", name: "Supino reto", sets_reps: { sets: 4 }, technique: ["drop"], rest: 90,
+      video_url: "https://www.instagram.com/p/ABC123/", video_author: { nome: "x" } },
+  ]});
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].name, "Supino reto");
+  assert.equal(r.rows[0].sets_reps, "");
+  assert.equal(r.rows[0].technique, "");
+  assert.equal(r.rows[0].rest, "90");
+  assert.equal(r.rows[0].video_url, "");
+  assert.equal(r.rows[0].video_author, "");
+  assert.throws(() => validateWorkoutFileData({ exercises: [{ name: {} }] }));
+});
+test("stress: safeVideoUrl só aceita https instagram.com/reel/<id>/", () => {
+  const { safeVideoUrl } = makeApp();
+  assert.ok(safeVideoUrl("https://www.instagram.com/reel/DEamG4pRQUv/"));
+  assert.ok(safeVideoUrl("https://instagram.com/reel/ABC-123_x/?igsh=abc"));
+  for (const bad of [
+    "http://www.instagram.com/reel/ABC123/",
+    "https://www.instagram.com/p/ABC123/",
+    "https://www.instagram.com/reels/ABC123/",
+    "https://www.instagram.com/usuario/",
+    "https://instagram.com.evil.com/reel/ABC123/",
+    "https://evil.com/instagram.com/reel/ABC123/",
+    "javascript:alert(1)", {}, null, 42,
+  ]) assert.equal(safeVideoUrl(bad), "", String(bad));
+});
+test("stress: export JSON captura botão antes do setTimeout (currentTarget null)", () => {
+  assert.ok(app.includes("const btn=e.currentTarget;if(btn.disabled)return;btn.disabled=true;setTimeout(()=>{btn.disabled=false},1500)"));
+  assert.ok(!app.includes("setTimeout(()=>e.currentTarget"));
+});
+test("stress: novidades v3.0 não sobrescrevem aprovar pendente nem modal aberto", () => {
+  let shown = 0; const store = {};
+  const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  makeApp({ exercises: [{}], location: { search: "?aprovar=ABC123" },
+    localStorage, showModal: () => shown++ }).maybeWhatsNew();
+  assert.equal(shown, 0); assert.equal(store["tga-whatsnew"], undefined);
+  makeApp({ exercises: [{}], document: { querySelector: () => ({}) },
+    localStorage, showModal: () => shown++ }).maybeWhatsNew();
+  assert.equal(shown, 0); assert.equal(store["tga-whatsnew"], undefined);
+  makeApp({ exercises: [{}], localStorage, showModal: () => shown++ }).maybeWhatsNew();
+  assert.equal(shown, 1); assert.equal(store["tga-whatsnew"], "3.0");
+});
+test("stress: salvar deslogado mostra mensagem no passo choose", () => {
+  const html = makeApp({ onboardingStep: "choose",
+    onboardingMessage: "Entre na sua conta para salvar o treino." }).onboardingHTML();
+  assert.ok(html.includes('class="notice"') && html.includes("Entre na sua conta para salvar o treino."));
+});
+test("stress: .vercelignore tira supabase/ e *.example do deploy", () => {
+  const lines = read(".vercelignore").split("\n").map(l => l.trim());
+  assert.ok(lines.includes("supabase/"));
+  assert.ok(lines.includes("*.example"));
+});
+test("stress: pair-code fluido 361-375px e PR em pt-BR (fmtKg)", () => {
+  const css = read("styles.css");
+  assert.ok(/\.pair-code\{font-size:clamp\(32px,11vw,52px\)/.test(css));
+  assert.ok(css.includes("@media (max-width:375px){.pair-code{"));
+  const { fmtKg } = makeApp();
+  assert.equal(fmtKg(22.5), "22,5 kg");
+  assert.equal(fmtKg(100), "100 kg");
+  assert.ok(!/\$\{[^}]*\} kg/.test(app), "nenhum kg cru sem fmtKg");
+});
+
 console.log(`\n${passed} passaram, ${failed} falharam`);
 process.exit(failed ? 1 : 0);
