@@ -987,3 +987,20 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .install-ico svg{width:20px;height:20px}
 .install-step-text{flex:1;min-width:0;line-height:1.5;color:var(--muted);overflow-wrap:break-word;padding-top:8px}
 .install-step-text b,.install-step-text strong{color:var(--ink)}
+
+/* Login: Google + código por e-mail (app da tela principal no iPhone) */
+.login-option{border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;background:var(--bg)}
+.login-option.is-recommended{border-color:var(--cobalt);background:var(--cobalt-soft)}
+.login-option h3{margin:0 0 6px;font-size:17px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.login-option p{margin:6px 0}
+.login-input{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:13px;padding:13px;font:inherit;font-size:16px;margin:2px 0 10px}
+.login-input:focus{outline:2px solid var(--cobalt);outline-offset:1px;border-color:var(--cobalt)}
+.login-code{text-align:center;font-size:26px;font-weight:900;letter-spacing:.35em;padding-left:calc(13px + .35em)}
+.login-submit{margin-top:4px}
+.login-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.login-row button{flex:1 1 auto}
+.login-status{min-height:1.4em;margin:10px 0 0;line-height:1.5;overflow-wrap:break-word;word-break:normal}
+.login-status.is-error{color:#c0392b;font-weight:750}
+:root[data-theme="dark"] .login-status.is-error{color:#ff9a8a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .login-status.is-error{color:#ff9a8a}}
+@media (max-width:360px){.login-row button{flex:1 1 100%}.login-code{font-size:23px;letter-spacing:.28em}}
