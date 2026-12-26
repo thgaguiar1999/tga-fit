@@ -1385,7 +1385,7 @@ function renderResumo(){
         <div class="metric"><b data-count="${weekStreak()}">0</b><span>semanas de ofensiva</span></div>
       </div>
       <button class="primary wide export-progress-btn" id="exportProgress" type="button">Exportar progresso (PDF)</button>
-      <p class="small muted export-progress-hint">Informativo completo para o seu personal: volume, frequência, cargas, progressão e consistência.</p>
+      <p class="small muted export-progress-hint">Informativo simples para o seu personal: volume, frequência, progressão e só os pontos de atenção.</p>
     </div>
   </section>`;
 }
@@ -1669,7 +1669,42 @@ function progressReport(days){
   return {date,workoutDetails,volume:dayLogs.reduce((s,l)=>s+loadOf(l),0),sets:dayLogs.length};
  });
  const weeksWithTraining=new Set(dates.map(d=>isoOf(mondayOf(d)))).size;
- return {days,start,end,period,dates,volume,byWorkout,byGroup,blocks,progression,dayDetails,
+ // Pontos de atencao (PDF simples): so o discrepante, sem detalhe dia a dia.
+ // - pulado/parcial: agrupado por exercicio, com as datas
+ // - carga discrepante: maior carga da sessao variou >=20% E >=5 kg vs
+ //   sessao anterior do mesmo exercicio (a anterior pode ser de antes do periodo)
+ const attentionMap={};
+ dayDetails.forEach(d=>d.workoutDetails.forEach(w=>w.items.forEach(it=>{
+  if(it.status==="feito")return;
+  const k=w.letter+"|"+it.ex.name+"|"+it.status;
+  attentionMap[k]=attentionMap[k]||{workout:w.letter,name:it.ex.name,status:it.status,dates:[],partials:[]};
+  attentionMap[k].dates.push(d.date);
+  if(it.status==="parcial")attentionMap[k].partials.push(it.done+"/"+(it.pres||"?")+" séries em "+fmtShort(d.date));
+ })));
+ const attentionItems=Object.values(attentionMap)
+   .sort((a,b)=>a.workout.localeCompare(b.workout)||a.name.localeCompare(b.name,"pt-BR"));
+ const loadJumps=[];
+ const historyByEx={};
+ logs.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(l=>{
+  const id=logIdentity(l);
+  historyByEx[id]=historyByEx[id]||{name:(exerciseForLog(l)||{}).name||l.exercise_name,workout:l.workout,byDate:{}};
+  const cur=historyByEx[id].byDate[l.date]||0;
+  historyByEx[id].byDate[l.date]=Math.max(cur,loadOf(l));
+  if(l.workout)historyByEx[id].workout=l.workout;
+ });
+ Object.values(historyByEx).forEach(h=>{
+  const sessions=Object.entries(h.byDate).filter(([,v])=>v>0).sort((a,b)=>a[0].localeCompare(b[0]));
+  for(let i=1;i<sessions.length;i++){
+   const [prevDate,prevMax]=sessions[i-1], [date,max]=sessions[i];
+   if(date<start||date>end)continue;
+   const delta=max-prevMax, pct=prevMax?delta/prevMax*100:0;
+   if(Math.abs(delta)>=5&&Math.abs(pct)>=20)
+    loadJumps.push({workout:h.workout,name:h.name,date,prevDate,prevMax,max,delta,pct:Math.round(pct)});
+  }
+ });
+ loadJumps.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"pt-BR"));
+ const attention={items:attentionItems,loadJumps};
+ return {days,start,end,period,dates,volume,byWorkout,byGroup,blocks,progression,dayDetails,attention,
    sessions:dates.length,sets:period.length,expectedSets,doneCapped,skippedCount,partialCount,
    weeksWithTraining,streak:weekStreak(),
    freqPerWeek:dates.length/(days/7),consistency:Math.round(dates.length/days*100),
@@ -1688,11 +1723,18 @@ function reportLines(r){
  add("Ofensiva atual: "+r.streak+" semana(s) seguidas com treino");
  add("Séries registradas: "+r.sets+(r.adherence!==null?"  ·  Aderência à prescrição: "+r.adherence+"% ("+r.doneCapped+" de "+r.expectedSets+" séries prescritas nos treinos feitos)":""));
  add("Exercícios pulados: "+r.skippedCount+"  ·  Exercícios parciais (menos séries que o prescrito): "+r.partialCount);
- add("2. Volume de treino",{size:14,bold:1,color:[.07,.14,.55],space:14});
- add("Volume total no período: "+fmtKg(r.volume),{bold:1});
+ add("2. Volume semanal",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ add("Volume total no período: "+fmtKg(r.volume)+"  ·  comparativo semana a semana, sem volume por dia",{bold:1});
  const maxBlock=Math.max(1,...r.blocks.map(b=>b.volume));
- r.blocks.forEach((b,i)=>add("",{bar:{label:"Semana "+(i+1)+" ("+fmtShort(b.start)+"-"+fmtShort(b.end)+", "+b.sessions+" treino(s))",
-   value:b.volume,max:maxBlock,text:fmtKg(b.volume)}}));
+ r.blocks.forEach((b,i)=>{
+  const prev=i>0?r.blocks[i-1].volume:null;
+  const varTxt=prev===null?"":prev===0?(b.volume?" (semana anterior zerada)":" (— vs. semana anterior)")
+    :b.volume===prev?" (— vs. semana anterior)"
+    :" ("+(b.volume>prev?"+":"")+Math.round((b.volume-prev)/prev*100)+"% vs. semana anterior)";
+  const partial=(parseISO(b.end)-parseISO(b.start))/86400000<6?", semana parcial":"";
+  add("",{bar:{label:"Semana "+(i+1)+" ("+fmtShort(b.start)+"-"+fmtShort(b.end)+", "+b.sessions+" treino(s)"+partial+")",
+   value:b.volume,max:maxBlock,text:fmtKg(b.volume)+varTxt}});
+ });
  add("Por treino:",{bold:1,space:6});
  Object.entries(r.byWorkout).sort().forEach(([w,v])=>{
   const focus=workouts.find(x=>x.letter===w)?.focus||"";
@@ -1705,7 +1747,7 @@ function reportLines(r){
  r.progression.forEach(p=>{
   const delta=p.lastMax-p.firstMax;
   add("Treino "+p.workout+" · "+p.name,{bold:1,space:6});
-  add("  "+p.sessions+" sessão(ões), "+p.sets+" séries, volume "+fmtKg(p.volume));
+  add("  "+p.sessions+" sessão(ões), "+p.sets+" séries");
   add("  Maior carga: "+fmtKg(p.firstMax)+" ("+fmtDate(p.firstDay)+") -> "+fmtKg(p.lastMax)+" ("+fmtDate(p.lastDay)+")"+
     (delta?"  ("+(delta>0?"+":"")+fmtKg(delta)+")":"  (sem mudança)"));
   add("  Recorde no período: "+fmtKg(p.periodMax)+
@@ -1713,27 +1755,29 @@ function reportLines(r){
      p.isFirst?"  (primeira carga registrada deste exercício)":
      p.priorMax?"  (recorde anterior: "+fmtKg(p.priorMax)+")":""));
  });
- add("4. Detalhe por dia e treino",{size:14,bold:1,color:[.07,.14,.55],space:14});
- r.dayDetails.forEach(d=>{
-  add(fmtDate(d.date)+" - volume do dia: "+fmtKg(d.volume)+"  ·  "+d.sets+" séries",{bold:1,space:10});
-  d.workoutDetails.forEach(w=>{
-   add("Treino "+w.letter+(w.focus?" - "+w.focus:"")+"  ·  volume "+fmtKg(w.volume),{bold:1,color:[.07,.14,.55]});
-   w.items.forEach(it=>{
-    const pres=[it.ex.sets_reps,it.ex.technique?"técnica: "+it.ex.technique:"",
-      it.ex.rest?"descanso prescrito: "+it.ex.rest:""].filter(Boolean).join("  ·  ");
-    if(it.status==="pulado"){add("  [PULADO] "+it.ex.name+(pres?"  ("+pres+")":""));return}
-    add("  "+it.ex.name+" - "+it.done+(it.pres?"/"+it.pres:"")+" séries"+
-      (it.status==="parcial"?" [PARCIAL]":"")+(it.uncounted?" + "+it.uncounted+" sem contar":"")+
-      (pres?"  ("+pres+")":""));
-    const sets=it.logs.map(l=>{
-     const label=parseInt(l.set_label,10)>0?"S"+parseInt(l.set_label,10):"sem contar";
-     return label+": "+fmtKg(loadOf(l))+(l.reps?" x "+l.reps+" reps":"");
-    }).join("  |  ");
-    if(sets)add("      "+sets,{size:9.5});
-   });
-   w.extra.forEach(l=>add("  "+l.exercise_name+" - "+fmtKg(loadOf(l))+(l.reps?" x "+l.reps+" reps":"")+" (fora da prescrição atual)"));
+ add("4. Pontos de atenção",{size:14,bold:1,color:[.07,.14,.55],space:14});
+ add("Só o que fugiu do normal: exercício pulado/parcial e carga discrepante. "+
+     "Carga discrepante = maior carga da sessão variou pelo menos 20% e 5 kg em relação à sessão anterior do mesmo exercício.",
+     {size:9.5,color:[.35,.38,.45]});
+ const att=r.attention||{items:[],loadJumps:[]};
+ if(!att.items.length&&!att.loadJumps.length){
+  add("Nenhum ponto de atenção no período: nenhum exercício pulado ou parcial e nenhuma carga discrepante pelo critério acima.",{space:6});
+ }else{
+  add("Faltou ou ficou parcial:",{bold:1,space:6});
+  if(!att.items.length)add("  Nenhum exercício pulado ou parcial.");
+  att.items.forEach(it=>{
+   const vezes=it.dates.length>1?" ("+it.dates.length+"x: "+it.dates.map(fmtShort).join(", ")+")":" em "+fmtDate(it.dates[0]);
+   add("  ["+(it.status==="pulado"?"PULADO":"PARCIAL")+"] Treino "+it.workout+" · "+it.name+vezes+
+     (it.partials.length?" - "+it.partials.join("; "):""));
   });
- });
+  add("Cargas discrepantes:",{bold:1,space:6});
+  if(!att.loadJumps.length)add("  Nenhuma carga discrepante pelo critério acima.");
+  att.loadJumps.forEach(j=>{
+   add("  ["+(j.delta>0?"SUBIDA FORTE":"QUEDA FORTE")+"] Treino "+j.workout+" · "+j.name+" em "+fmtDate(j.date)+
+     ": "+fmtKg(j.prevMax)+" ("+fmtShort(j.prevDate)+") -> "+fmtKg(j.max)+
+     " ("+(j.delta>0?"+":"")+fmtKg(j.delta)+", "+(j.pct>0?"+":"")+j.pct+"%)");
+  });
+ }
  add("Designed by Thiago Gomes · TGA Fit v3.0",{size:9,color:[.35,.38,.45],space:16});
  return L;
 }
@@ -1800,7 +1844,7 @@ function buildProgressPDF(r){
 function openExportProgress(){
  const periods=[[7,"1 semana"],[15,"15 dias"],[20,"20 dias"],[30,"1 mês"]];
  showModal("Exportar progresso",`
-  <p class="small muted">PDF completo para o seu personal: frequência, volume, séries/reps/cargas, progressão, recordes, técnicas, descansos, pulados/parciais e ofensiva.</p>
+  <p class="small muted">PDF simples para o seu personal: frequência, volume, progressão, recordes e pontos de atenção (pulado/parcial e carga discrepante). Sem detalhe dia a dia.</p>
   <label class="field-label">Período</label>
   <div class="row export-periods">${periods.map(([d,label])=>`<button class="chip ${exportDays===d?"active":""}" data-export-days="${d}" type="button" aria-pressed="${exportDays===d}">${label}</button>`).join("")}</div>
   <div id="exportPreview" class="export-preview" aria-live="polite"></div>
