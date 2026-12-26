@@ -5,6 +5,9 @@ const configured = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY &&
 const sb = configured && window.supabase ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
 const PROTECTED = new Set(["2026-12-25","2026-12-26","2026-12-27"]);
 const $ = s => document.querySelector(s);
+const safeUrl=u=>{const v=String(u||"").trim();return /^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v)?v:""};
+const clamp=(v,n)=>String(v??"").slice(0,n);
+let busy=false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const todayISO = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 const parseISO = iso => { const [y,m,d]=iso.split("-").map(Number); return new Date(y,m-1,d); };
@@ -60,12 +63,12 @@ async function loadProfile(){
   }
   renderProfileHead(); if(user) checkNameEasterEgg(profile.display_name);
 }
-function initials(name){ return String(name||"T").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase(); }
+function initials(name){ const parts=String(name||"T").trim().split(/\s+/).filter(Boolean); const seg=x=>{try{return [...new Intl.Segmenter("pt",{granularity:"grapheme"}).segment(x)][0]?.segment||"T"}catch(e){return [...x][0]||"T"}}; return (parts.length?parts.slice(0,2).map(seg).join(""):"T").toUpperCase(); }
 function renderProfileHead(){
   const el=$("#profileHead"); if(!el) return;
   el.innerHTML=`
     <button id="avatarBtn" class="avatar" type="button" aria-label="Abrir menu" title="Menu" aria-haspopup="true">
-      ${profile.avatar_url?`<img src="${esc(profile.avatar_url)}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
+      ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" onerror="this.remove()" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
       <span class="avatar-plus">☰</span>
     </button>
     <div class="profile-text">
@@ -79,7 +82,7 @@ function renderProfileHead(){
     const name=prompt("Como você quer aparecer no dashboard?",profile.display_name||"");
     if(name===null) return;
     if(isBlockedName(name)){showBanner("Esse nome não pode ser usado aqui.");return}
-    profile.display_name=name.trim()||"Seu nome";
+    profile.display_name=clamp(name.trim(),80)||"Seu nome";
     await saveProfile(); checkNameEasterEgg(profile.display_name);
   });
 }
@@ -94,7 +97,7 @@ function renderDrawer(){
   d.innerHTML=`
    <div class="drawer-profile">
      <button id="drawerAvatar" class="avatar drawer-avatar" type="button" aria-label="Trocar foto de perfil" title="Trocar foto">
-       ${profile.avatar_url?`<img src="${esc(profile.avatar_url)}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
+       ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" onerror="this.remove()" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
        <span class="avatar-plus">+</span>
      </button>
      <div class="profile-text"><div class="profile-name-static">${esc(profile.display_name||"Seu nome")}</div>
@@ -117,7 +120,9 @@ function renderDrawer(){
   $("#drawerAuth").addEventListener("click",()=>{closeDrawer();$("#authBtn").click();});
 }
 function onAvatarChosen(ev){
-  const file=ev.target.files && ev.target.files[0]; if(!file) return;
+  const file=ev.target.files && ev.target.files[0]; ev.target.value=""; if(!file) return;
+  if(!/^image\//.test(file.type)){showBanner("Escolha um arquivo de imagem.");return}
+  if(file.size>15*1024*1024){showBanner("Foto muito grande (máx. 15 MB).");return}
   const img=new Image();
   img.onload=async()=>{
     const size=320, canvas=document.createElement("canvas"); canvas.width=size; canvas.height=size;
@@ -129,6 +134,7 @@ function onAvatarChosen(ev){
     await saveProfile();
     showBanner("Foto de perfil atualizada.",true);
   };
+  img.onerror=()=>showBanner("Não consegui abrir essa imagem. Tente outra foto.");
   img.src=URL.createObjectURL(file);
 }
 
@@ -168,10 +174,13 @@ async function loadFromSupabase(){
     sb.from("logs").select("*").order("date").order("id")
   ]);
   if(ex.error) throw ex.error; if(lg.error) throw lg.error;
-  exercises=ex.data||[]; logs=lg.data||[]; deriveWorkouts();
+  exercises=(ex.data||[]).filter(e=>e&&e.name&&"ABCDEF".includes(e.workout)).slice(0,500);
+  logs=(lg.data||[]).filter(l=>l&&/^\d{4}-\d{2}-\d{2}$/.test(l.date)&&!isNaN(parseISO(l.date))).slice(-5000);
+  deriveWorkouts();
 }
 async function importSeed(){
-  if(!sb||!user||exercises.length) return;
+  if(busy||!sb||!user||exercises.length) return; busy=true; try{ await importSeedInner(); }finally{busy=false} }
+async function importSeedInner(){
   showBanner("Importando seu treino…");
   await loadSeed();
   const exRows=seed.exercises.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}));
@@ -430,7 +439,7 @@ function bindTechniques(scope){
   showModal("Técnica",`<p>${esc(TECHNIQUES[b.dataset.technique])}</p>`);
  }));
 }
-function showModal(title,html,actions=""){
+function showModal(title,html,actions=""){ closeModal();
  closeModal();
  const wrap=document.createElement("div"); wrap.id="modal"; wrap.className="sheet modal-sheet";
  wrap.innerHTML=`<div class="sheet-card modal-card"><h2>${esc(title)}</h2><div>${html}</div><div class="row">${actions}<button class="ghost" id="modalClose" type="button">Fechar</button></div></div>`;
@@ -530,9 +539,10 @@ function setDraftFromParsed(parsed,source){
  draftWorkouts=parsed.workouts; draftSource=source; onboardingStep="review"; onboardingMessage="";
  manualLetter=draftWorkouts[0]?.letter||"A"; render();
 }
-async function saveDraft(){
+async function saveDraft(){ if(busy)return; busy=true; try{await saveDraftInner()}finally{busy=false} }
+async function saveDraftInner(){
  syncDraftFromInputs();
- draftWorkouts=draftWorkouts.map(w=>({...w,exercises:w.exercises.filter(e=>e.name.trim()).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeUrl(e.video_url),video_author:clamp(e.video_author,60)})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
  if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
@@ -566,7 +576,7 @@ async function extractPdfText(file){
  const pdfjs=await loadPdfJs();
  const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
  const pages=[];
- for(let p=1;p<=pdf.numPages;p++){
+ for(let p=1;p<=Math.min(pdf.numPages,50);p++){
   const page=await pdf.getPage(p), content=await page.getTextContent();
   const rows=new Map();
   content.items.forEach(item=>{
@@ -579,7 +589,9 @@ async function extractPdfText(file){
  return pages.join("\n");
 }
 async function onPdfChosen(file){
- if(!file)return;
+ if(!file||pdfBusy)return;
+ if(file.size>25*1024*1024){onboardingMessage="PDF muito grande (máx. 25 MB).";render();return}
+ if(file.type&&file.type!=="application/pdf"&&!/\.pdf$/i.test(file.name)){onboardingMessage="Isso não parece um PDF.";render();return}
  pdfBusy=true; onboardingMessage=""; render();
  try{
   const text=await extractPdfText(file);
@@ -609,7 +621,7 @@ function bindOnboarding(){
   catch(e){$("#aiPrompt").select();document.execCommand("copy");showBanner("✓ Prompt copiado.",true)}
  });
  $("#parseAi")?.addEventListener("click",()=>{
-  const parsed=window.TGAWorkoutParser.parseWorkoutText($("#aiResponse").value);
+  const raw=$("#aiResponse").value; if(raw.length>200000){onboardingMessage="Texto muito grande. Cole só o treino.";render();return} const parsed=window.TGAWorkoutParser.parseWorkoutText(raw);
   if(!parsed.exerciseCount){onboardingMessage="Não reconheci exercícios nessa resposta. Confira se ela segue o formato do prompt.";render();return}
   setDraftFromParsed(parsed,"ai");
  });
@@ -777,7 +789,7 @@ function exerciseDetailHTML(ex){
     </div>
     ${bodyMapCardHTML(muscles)}
     <div class="card"><h2>Execução</h2>
-      ${ex.video_url?`<div class="row video-row"><a class="video big" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button></div>
+      ${safeUrl(ex.video_url)?`<div class="row video-row"><a class="video big" href="${esc(safeUrl(ex.video_url))}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(safeUrl(ex.video_url))}" type="button">Copiar link</button></div>
       <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
       ${partVideosHTML(ex)}
     </div>
@@ -811,7 +823,7 @@ function bindExerciseActions(scope){
     const ex=exercises.find(e=>e.name===btn.dataset.register); if(!ex) return;
     const slot=document.getElementById("reg-"+CSS.escape(ex.name));
     slot.innerHTML=`<form class="form">
-      <input name="load" type="number" inputmode="decimal" step="0.5" min="0" placeholder="Carga (kg)" required>
+      <input name="load" type="number" inputmode="decimal" step="0.5" min="0" max="2000" placeholder="Carga (kg)" required>
       <input name="reps" type="text" placeholder="Reps (ex.: 10)">
       <input name="label" type="text" placeholder="Série (ex.: 1)">
       <button class="primary" type="submit">Salvar série de hoje</button>
@@ -825,13 +837,16 @@ function bindExerciseActions(scope){
 }
 
 async function saveSet(ex,load,reps,label,force=false){
-  if(!Number.isFinite(load)||load<0){showBanner("Informe uma carga válida.");return}
+  if(busy)return; reps=clamp(reps,30); label=clamp(label,20);
+  if(!Number.isFinite(load)||load<0||load>2000){showBanner("Informe uma carga válida.");return}
   if(!force&&load>mutantThreshold(ex)){
     showModal("Carga de mutante?",`<p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
       `<button class="primary" id="mutantConfirm" type="button">Registrar mesmo assim</button>`);
     $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true)});
     return;
   }
+  busy=true; try{ await saveSetInner(ex,load,reps,label); }finally{busy=false} }
+async function saveSetInner(ex,load,reps,label){
   const previousPR=prOf(ex);
   const row={date:todayISO(),workout:ex.workout,exercise_name:ex.name,key:ex.key,set_label:label||"1",load_kg:load,reps:reps||"",notes:null};
   if(sb&&user){
@@ -880,7 +895,7 @@ function renderResumo(){
 }
 function searchResultsHTML(){
   const q=searchTerm.trim().toLowerCase(); if(!q) return "";
-  const found=exercises.filter(e=>e.name.toLowerCase().includes(q));
+  const found=exercises.filter(e=>e.name.toLowerCase().includes(q)).slice(0,50);
   if(!found.length) return `<p class="small muted">Nada encontrado para “${esc(searchTerm)}”.</p>`;
   return found.map((ex,i)=>exerciseCard(ex,i)).join("");
 }
@@ -927,13 +942,13 @@ function render(){
   $("#detailBack")?.addEventListener("click",()=>{detailExercise=null;render();window.scrollTo({top:0});});
   bindExerciseActions(app);
   const prev=$("#calPrev"), next=$("#calNext");
-  if(prev) prev.addEventListener("click",()=>{calCursor.m--; if(calCursor.m<0){calCursor.m=11;calCursor.y--;} render();});
-  if(next) next.addEventListener("click",()=>{calCursor.m++; if(calCursor.m>11){calCursor.m=0;calCursor.y++;} render();});
+  if(prev) prev.addEventListener("click",()=>{if(calCursor.y<=2000&&calCursor.m===0)return;calCursor.m--; if(calCursor.m<0){calCursor.m=11;calCursor.y--;} render();});
+  if(next) next.addEventListener("click",()=>{if(calCursor.y>=2100&&calCursor.m===11)return;calCursor.m++; if(calCursor.m>11){calCursor.m=0;calCursor.y++;} render();});
   document.querySelectorAll("[data-day]").forEach(b=>b.addEventListener("click",()=>{selectedDay=b.dataset.day;render();}));
   $("#searchClear")?.addEventListener("click",()=>{searchTerm="";render();$("#search")?.focus()});
   const search=$("#search");
   if(search) search.addEventListener("input",()=>{
-    searchTerm=search.value;
+    searchTerm=clamp(search.value,100);
     $("#searchResults").innerHTML=searchResultsHTML();
     $("#searchResults").querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
   });
@@ -1066,9 +1081,9 @@ function maybeWhatsNew(){
 }
 applyTheme();
 document.addEventListener("visibilitychange",async()=>{
- if(document.visibilityState==="visible"&&sb&&user){try{await loadFromSupabase();render()}catch(e){}}
+ if(document.visibilityState==="visible"&&sb&&user){try{await loadFromSupabase(); if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||""))render()}catch(e){}}
 });
-setInterval(async()=>{if(sb&&user&&document.visibilityState==="visible"){try{await loadFromSupabase();render()}catch(e){}}},60000);
+setInterval(async()=>{if(sb&&user&&document.visibilityState==="visible"){try{await loadFromSupabase(); if(!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||""))render()}catch(e){}}},60000);
 
 (async function init(){
   loadLocalProfile();
