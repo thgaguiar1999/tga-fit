@@ -27,6 +27,7 @@ function countUp(el,target,dur=750){
 }
 let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="";
 let lastTabIndex=0;
+let detailExercise=null, drawerOpen=false;
 let profile={display_name:"Seu nome", avatar_url:""};
 let onboardingStep="choose", draftWorkouts=[], draftSource="", onboardingMessage="", manualLetter="A", libraryGroup="Peito", pdfBusy=false;
 let workoutMeta={}; try{workoutMeta=JSON.parse(localStorage.getItem("tga-workout-meta")||"{}")}catch(e){}
@@ -63,16 +64,16 @@ function initials(name){ return String(name||"T").trim().split(/\s+/).slice(0,2)
 function renderProfileHead(){
   const el=$("#profileHead"); if(!el) return;
   el.innerHTML=`
-    <button id="avatarBtn" class="avatar" type="button" aria-label="Trocar foto de perfil" title="Trocar foto">
+    <button id="avatarBtn" class="avatar" type="button" aria-label="Abrir menu" title="Menu" aria-haspopup="true">
       ${profile.avatar_url?`<img src="${esc(profile.avatar_url)}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
-      <span class="avatar-plus">+</span>
+      <span class="avatar-plus">☰</span>
     </button>
     <div class="profile-text">
       <button id="nameBtn" class="profile-name" type="button" title="Editar nome">${esc(profile.display_name||"Seu nome")}</button>
       <div class="sub">Dashboard de treino · v3.0</div>
     </div>
     <input id="avatarInput" type="file" accept="image/*" hidden>`;
-  $("#avatarBtn").addEventListener("click",()=>$("#avatarInput").click());
+  $("#avatarBtn").addEventListener("click",openDrawer);
   $("#avatarInput").addEventListener("change",onAvatarChosen);
   $("#nameBtn").addEventListener("click",async()=>{
     const name=prompt("Como você quer aparecer no dashboard?",profile.display_name||"");
@@ -81,6 +82,39 @@ function renderProfileHead(){
     profile.display_name=name.trim()||"Seu nome";
     await saveProfile(); checkNameEasterEgg(profile.display_name);
   });
+}
+function changePhoto(){ const i=$("#avatarInput"); if(i) i.click(); }
+function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open"); }
+function closeDrawer(){ drawerOpen=false; document.body.classList.remove("drawer-open"); const d=$("#drawer"),sc=$("#drawerScrim"); if(d)d.classList.remove("open"); if(sc)sc.classList.remove("open"); }
+function goTo(screen){ tab=screen; detailExercise=null; searchTerm=""; closeDrawer(); render(); window.scrollTo({top:0}); }
+function openExercise(name){ detailExercise=name; closeDrawer(); render(); window.scrollTo({top:0}); }
+function renderDrawer(){
+  const d=$("#drawer"), sc=$("#drawerScrim"); if(!d) return;
+  const items=[["Resumo","Resumo","⌂"],...workouts.map(w=>[w.letter,"Treino "+w.letter,w.letter]),["Calendario","Calendário","▦"],["Recordes","Recordes","♛"]];
+  d.innerHTML=`
+   <div class="drawer-profile">
+     <button id="drawerAvatar" class="avatar drawer-avatar" type="button" aria-label="Trocar foto de perfil" title="Trocar foto">
+       ${profile.avatar_url?`<img src="${esc(profile.avatar_url)}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
+       <span class="avatar-plus">+</span>
+     </button>
+     <div class="profile-text"><div class="profile-name-static">${esc(profile.display_name||"Seu nome")}</div>
+     <div class="sub">${user?esc(user.email||"Conta Google"):"Dashboard de treino · v3.0"}</div></div>
+     <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
+   </div>
+   <nav class="drawer-nav" aria-label="Menu principal">
+     ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
+   </nav>
+   <div class="drawer-foot">
+     <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar com Google":"Demo local")}</span><span class="drawer-chev">›</span></button>
+     <p class="small muted drawer-ver">TGA Fit · v3.0</p>
+   </div>`;
+  d.classList.toggle("open",drawerOpen); sc.classList.toggle("open",drawerOpen);
+  d.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.go)));
+  $("#drawerClose").addEventListener("click",closeDrawer);
+  $("#drawerAvatar").addEventListener("click",()=>{closeDrawer();changePhoto();});
+  $("#drawerSettings").addEventListener("click",()=>{closeDrawer();openSettings();});
+  $("#drawerAuth").addEventListener("click",()=>{closeDrawer();$("#authBtn").click();});
 }
 function onAvatarChosen(ev){
   const file=ev.target.files && ev.target.files[0]; if(!file) return;
@@ -109,7 +143,7 @@ async function loadSeed(){
 function deriveWorkouts(){
   const letters=[...new Set(exercises.map(e=>e.workout).filter(Boolean))].sort();
   workouts=letters.map(letter=>({letter,day:workoutMeta[letter]?.day||"",focus:workoutMeta[letter]?.focus||inferWorkoutFocus(letter)}));
-  if(tab!=="Resumo"&&tab!=="Recordes"&&!letters.includes(tab)) tab="Resumo";
+  if(tab!=="Resumo"&&tab!=="Recordes"&&tab!=="Calendario"&&!letters.includes(tab)) tab="Resumo";
 }
 function inferWorkoutFocus(letter){
   const names=exercises.filter(e=>e.workout===letter).map(e=>normalizeName(e.name)).join(" ");
@@ -234,24 +268,63 @@ function musclesForExercise(ex){
  return found.length?[...new Set(found)]:["Corpo todo"];
 }
 function musclesForWorkout(letter){return [...new Set(exercises.filter(e=>e.workout===letter).flatMap(musclesForExercise))]}
-function bodyMapSVG(muscles,compact=false){
- const active=new Set(muscles);
- const fill=m=>active.has(m)?"var(--cobalt)":"color-mix(in srgb,var(--muted) 28%,transparent)";
+function bodyMapSVG(muscles,compact=false,allPrimary=false){
+ const primary=new Set(allPrimary?muscles:muscles.slice(0,1));
+ const secondary=new Set(allPrimary?[]:muscles.slice(1));
+ const all=muscles.includes("Corpo todo");
+ const cls=m=>{
+   if(all||primary.has(m))return "bm-m bm-primary";
+   if(secondary.has(m))return "bm-m bm-secondary";
+   if(m==="Oblíquos"&&(primary.has("Abdômen")||secondary.has("Abdômen")))return primary.has("Abdômen")?"bm-m bm-secondary":"bm-m bm-secondary";
+   if(m==="Antebraços"&&[...primary,...secondary].some(x=>x==="Bíceps"||x==="Tríceps"))return "bm-m bm-secondary";
+   if(m==="Costas"&&primary.has("Trapézio"))return "bm-m bm-secondary";
+   return "bm-m";
+ };
+ const P=(m,d)=>`<path class="${cls(m)}" d="${d}"/>`;
+ const E=(m,cx,cy,rx,ry)=>`<ellipse class="${cls(m)}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+ // Figura local: centro x=50, altura 0-348. Frente e costas simétricas.
+ const head=`
+  <ellipse class="bm-skin" cx="50" cy="24" rx="13.5" ry="17"/>
+  <path class="bm-skin" d="M43 38 h14 l2.5 12 q-9.5 4 -19 0 Z"/>`;
+ const armsFront=`
+  ${P("Deltoides","M31 54 Q15 56 12.5 72 Q11 84 19 87 Q28 89 31.5 78 Q34 64 31 54 Z M69 54 Q85 56 87.5 72 Q89 84 81 87 Q72 89 68.5 78 Q66 64 69 54 Z")}
+  ${P("Bíceps","M17 88 Q13 104 15.5 118 Q17 128 23 127 Q28 126 28.5 112 Q29 97 26 88 Q21 84 17 88 Z M83 88 Q87 104 84.5 118 Q83 128 77 127 Q72 126 71.5 112 Q71 97 74 88 Q79 84 83 88 Z")}
+  ${P("Antebraços","M16 129 Q13 148 14.5 164 Q15.5 172 20 171 Q24.5 170 25 158 Q25.5 142 24 130 Q20 126 16 129 Z M84 129 Q87 148 85.5 164 Q84.5 172 80 171 Q75.5 170 75 158 Q74.5 142 76 130 Q80 126 84 129 Z")}
+  <path class="bm-skin" d="M14.5 172 q-2 10 2 15 q5 3 7.5-3 q1.5-7 0-12 Z M85.5 172 q2 10 -2 15 q-5 3 -7.5-3 q-1.5-7 0-12 Z"/>`;
+ const armsBack=`
+  ${P("Deltoides","M31 54 Q15 56 12.5 72 Q11 84 19 87 Q28 89 31.5 78 Q34 64 31 54 Z M69 54 Q85 56 87.5 72 Q89 84 81 87 Q72 89 68.5 78 Q66 64 69 54 Z")}
+  ${P("Tríceps","M16.5 88 Q12.5 105 15 119 Q16.5 129 22.5 128 Q28 127 28.5 111 Q29 96 25.5 87 Q20.5 83 16.5 88 Z M83.5 88 Q87.5 105 85 119 Q83.5 129 77.5 128 Q72 127 71.5 111 Q71 96 74.5 87 Q79.5 83 83.5 88 Z")}
+  ${P("Antebraços","M16 130 Q13 148 14.5 164 Q15.5 172 20 171 Q24.5 170 25 158 Q25.5 142 24 131 Q20 127 16 130 Z M84 130 Q87 148 85.5 164 Q84.5 172 80 171 Q75.5 170 75 158 Q74.5 142 76 131 Q80 127 84 130 Z")}
+  <path class="bm-skin" d="M14.5 172 q-2 10 2 15 q5 3 7.5-3 q1.5-7 0-12 Z M85.5 172 q2 10 -2 15 q-5 3 -7.5-3 q-1.5-7 0-12 Z"/>`;
+ const legsFront=`
+  ${P("Quadríceps","M32 176 Q28 205 31 232 Q33 250 41 251 Q48.5 250 49 228 Q49.5 198 47 178 Q39 171 32 176 Z M68 176 Q72 205 69 232 Q67 250 59 251 Q51.5 250 51 228 Q50.5 198 53 178 Q61 171 68 176 Z")}
+  ${P("Adutores","M47.5 184 Q49.5 205 48.8 226 Q47 232 45 226 Q43.5 205 44.5 186 Z M52.5 184 Q50.5 205 51.2 226 Q53 232 55 226 Q56.5 205 55.5 186 Z")}
+  ${P("Panturrilha","M33 256 Q30 282 33.5 306 Q35.5 320 41 319 Q46.5 318 46 296 Q45.5 272 43 257 Q37.5 251 33 256 Z M67 256 Q70 282 66.5 306 Q64.5 320 59 319 Q53.5 318 54 296 Q54.5 272 57 257 Q62.5 251 67 256 Z")}
+  <path class="bm-skin" d="M34 322 h13 q4 0 4 5 q0 4 -6 4 h-13 q-3 0 -2.5-4 q.5-5 4.5-5 Z M66 322 h-13 q-4 0 -4 5 q0 4 6 4 h13 q3 0 2.5-4 q-.5-5 -4.5-5 Z"/>`;
+ const legsBack=`
+  ${P("Glúteos","M30 168 Q29 188 37 196 Q46 201 49.5 191 Q50.5 176 46 167 Q36 161 30 168 Z M70 168 Q71 188 63 196 Q54 201 50.5 191 Q49.5 176 54 167 Q64 161 70 168 Z")}
+  ${P("Posteriores","M32 200 Q29 226 32 244 Q34 254 41 253 Q48 252 48.5 230 Q49 212 47 199 Q39 194 32 200 Z M68 200 Q71 226 68 244 Q66 254 59 253 Q52 252 51.5 230 Q51 212 53 199 Q61 194 68 200 Z")}
+  ${P("Panturrilha","M32.5 259 Q28.5 282 32 304 Q34 319 40 318.5 Q45.5 318 45.5 298 Q45.5 276 42.5 260 Q36.5 253 32.5 259 Z M67.5 259 Q71.5 282 68 304 Q66 319 60 318.5 Q54.5 318 54.5 298 Q54.5 276 57.5 260 Q63.5 253 67.5 259 Z")}
+  <path class="bm-skin" d="M34 322 h13 q4 0 4 5 q0 4 -6 4 h-13 q-3 0 -2.5-4 q.5-5 4.5-5 Z M66 322 h-13 q-4 0 -4 5 q0 4 6 4 h13 q3 0 2.5-4 q-.5-5 -4.5-5 Z"/>`;
+ const front=`<g transform="translate(8,4)">${head}${armsFront}
+  ${P("Trapézio","M40 47 Q50 42 60 47 L66 56 Q50 50 34 56 Z")}
+  ${P("Peitoral","M31 58 Q40 52 49 57 L49 82 Q39 86 32.5 78 Q29.5 66 31 58 Z M69 58 Q60 52 51 57 L51 82 Q61 86 67.5 78 Q70.5 66 69 58 Z")}
+  ${P("Oblíquos","M32 88 Q35 112 37.5 140 Q38.5 150 42 148 Q44 124 42.5 96 Q37 85 32 88 Z M68 88 Q65 112 62.5 140 Q61.5 150 58 148 Q56 124 57.5 96 Q63 85 68 88 Z")}
+  ${[0,1,2].map(r=>[0,1].map(c=>`<rect class="${cls("Abdômen")}" x="${c?51:40.5}" y="${92+r*19}" width="8.5" height="15.5" rx="4"/>`).join("")).join("")}
+  <path class="bm-skin" d="M36 152 Q50 146 64 152 L68 176 Q50 184 32 176 Z"/>
+  ${legsFront}</g>`;
+ const back=`<g transform="translate(124,4)">${head}${armsBack}
+  ${P("Trapézio","M38 46 Q50 41 62 46 L72 62 Q60 78 50 92 Q40 78 28 62 Z")}
+  ${P("Costas","M30 66 Q38 76 44 92 Q42 122 36 146 Q31 138 29.5 112 Q28.5 84 30 66 Z M70 66 Q62 76 56 92 Q58 122 64 146 Q69 138 70.5 112 Q71.5 84 70 66 Z")}
+  ${P("Lombar","M40 128 Q50 124 60 128 L62 156 Q50 162 38 156 Z")}
+  <path class="bm-skin" d="M36 156 Q50 150 64 156 L68 172 Q50 178 32 172 Z"/>
+  ${legsBack}</g>`;
  const label=muscles.join(", ");
- return `<div class="body-map ${compact?"compact":""}" role="img" aria-label="Músculos trabalhados: ${esc(label)}">
- <svg viewBox="0 0 120 190" aria-hidden="true">
-  <circle cx="60" cy="14" r="10" fill="${fill("Corpo todo")}"/>
-  <path d="M42 30 Q60 22 78 30 L84 58 L74 62 L72 92 L48 92 L46 62 L36 58 Z" fill="${fill("Costas")}"/>
-  <path d="M43 34 Q52 29 59 34 L59 57 Q50 59 44 53 Z M77 34 Q68 29 61 34 L61 57 Q70 59 76 53 Z" fill="${fill("Peitoral")}"/>
-  <path d="M48 60 L72 60 L70 90 L50 90 Z" fill="${fill("Abdômen")}"/>
-  <path d="M36 32 Q25 38 22 58 L31 61 L39 48 Z M84 32 Q95 38 98 58 L89 61 L81 48 Z" fill="${fill("Deltoides")}"/>
-  <path d="M23 58 L32 61 L29 86 L20 84 Z M97 58 L88 61 L91 86 L100 84 Z" fill="${fill("Bíceps")}"/>
-  <path d="M20 84 L29 86 L27 108 L18 106 Z M100 84 L91 86 L93 108 L102 106 Z" fill="${fill("Tríceps")}"/>
-  <path d="M45 92 L59 92 L57 132 L43 132 Z M61 92 L75 92 L77 132 L63 132 Z" fill="${fill("Quadríceps")}"/>
-  <path d="M43 132 L57 132 L56 160 L45 160 Z M63 132 L77 132 L75 160 L64 160 Z" fill="${fill("Posteriores")}"/>
-  <path d="M45 160 L56 160 L55 182 L43 182 Z M64 160 L75 160 L77 182 L65 182 Z" fill="${fill("Panturrilha")}"/>
-  <path d="M47 88 L73 88 L76 104 L44 104 Z" fill="${fill("Glúteos")}" opacity=".72"/>
- </svg><div class="muscle-chips">${muscles.map(m=>`<span>${esc(m)}</span>`).join("")}</div></div>`;
+ return `<div class="body-map ${compact?"compact":""}" role="img" aria-label="Mapa corporal, frente e costas. Músculos trabalhados: ${esc(label)}">
+ <svg viewBox="0 0 232 356" aria-hidden="true">${front}${back}
+ <text class="bm-label" x="58" y="350" text-anchor="middle">FRENTE</text>
+ <text class="bm-label" x="174" y="350" text-anchor="middle">COSTAS</text></svg>
+ <div class="muscle-chips">${muscles.map(m=>`<span>${esc(m)}</span>`).join("")}</div></div>`;
 }
 const TECHNIQUES={
  "drop":"Drop set: ao chegar perto da falha, reduza a carga e continue sem descanso longo.",
@@ -344,7 +417,7 @@ function reviewHTML(manual=false){
  ${draftWorkouts.map((w,wi)=>`<section class="draft-workout">
    <div class="draft-head"><b>Treino ${w.letter}</b><input data-focus="${wi}" value="${esc(w.focus)}" placeholder="Foco (ex.: Costas)" aria-label="Foco do treino ${w.letter}">
    ${draftWorkouts.length>1?`<button class="icon-btn" data-remove-workout="${wi}" type="button" aria-label="Remover treino">×</button>`:""}</div>
-   ${bodyMapSVG([...new Set(w.exercises.flatMap(musclesForExercise))],true)}
+   ${bodyMapSVG([...new Set(w.exercises.flatMap(musclesForExercise))],true,true)}
    ${w.exercises.map((ex,ei)=>`<div class="draft-ex">
      <input data-ex="${wi}:${ei}:name" value="${esc(ex.name)}" placeholder="Exercício" aria-label="Nome do exercício">
      <div class="draft-fields">
@@ -551,11 +624,7 @@ function checkNameEasterEgg(name){
  showModal(name,`${pixel}<p>${esc(message)}</p>`);
 }
 
-function renderTabs(){
-  const names=["Resumo",...workouts.map(w=>w.letter),"Recordes"];
-  $("#tabs").innerHTML=names.map(n=>`<button class="tab ${tab===n?"active":""}" data-tab="${n}" type="button">${n==="Resumo"||n==="Recordes"?n:"Treino "+n}</button>`).join("");
-  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{tab=b.dataset.tab;searchTerm="";render();}));
-}
+function renderTabs(){ renderDrawer(); }
 function weekStrip(){
   const mon=mondayOf(todayISO());
   return `<div class="week">${[0,1,2,3,4,5,6].map(n=>{
@@ -598,26 +667,50 @@ function calendarHTML(){
   <div class="cal">${cells}</div>
   <p class="small muted">☾ descanso de Natal protegido (25–27/12). Toque num dia para ver o resumo.</p>${detail}</div>`;
 }
-function exerciseCard(ex,i){
-  const pr=prOf(ex), hist=historyOf(ex);
-  return `<article class="ex" style="animation-delay:${Math.min(i*45,360)}ms">
-    <h3>${esc(ex.name)}</h3>
-    <div class="meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?" · descanso "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
-    ${bodyMapSVG(musclesForExercise(ex),true)}
-    ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span>♛ Recorde</span><b>${pr} kg</b></button>`:""}
-    <div class="row">
-      ${ex.video_url?`<a class="video" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button>`:""}
-      <button class="ghost" data-register="${esc(ex.name)}" type="button">Registrar série</button>
-      ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
+function exerciseListItem(ex,i){
+  const pr=prOf(ex);
+  return `<button class="ex-item" data-open-ex="${esc(ex.name)}" type="button" style="animation-delay:${Math.min(i*45,360)}ms">
+    <span class="ex-num">${i+1}</span>
+    <span class="ex-item-main"><b>${esc(ex.name)}</b>
+    <small>${esc(ex.sets_reps||"")}${ex.technique?" · "+esc(ex.technique):""}</small></span>
+    ${pr?`<span class="ex-pr">♛ ${pr} kg</span>`:""}
+    <span class="drawer-chev">›</span>
+  </button>`;
+}
+function exerciseCard(ex,i){ return exerciseListItem(ex,i); }
+function exerciseDetailHTML(ex){
+  const pr=prOf(ex), hist=historyOf(ex), muscles=musclesForExercise(ex);
+  const primary=muscles[0], secondary=muscles.slice(1);
+  return `<section class="view detail-view">
+    <button class="back" id="detailBack" type="button">‹ Treino ${esc(ex.workout)}</button>
+    <div class="hero detail-hero"><div class="kicker">Treino ${esc(ex.workout)} · exercício ${esc(ex.position||"")}</div>
+      <h1 class="detail-title">${esc(ex.name)}</h1>
+      <p>${esc(ex.sets_reps||"")}${ex.rest?" · descanso "+esc(ex.rest):""}</p>
     </div>
-    ${partVideosHTML(ex)}
-    ${ex.video_url?`<p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:""}
-    <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
-    ${chartSVG(ex)}
-    ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
-      hist.map(h=>`<div class="logline"><span class="nowrap">${fmtShort(h.date)}</span><span>${h.sets.map(s=>esc(s.load_kg)+" kg"+(s.reps?" × "+esc(s.reps):"")).join(" · ")}</span><button class="icon-btn" data-delete-day="${esc(ex.name)}|${h.date}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
-    }</details>`:`<p class="small muted">Sem registro ainda.</p>`}
-  </article>`;
+    <div class="card"><h2>O que ele trabalha</h2>
+      ${bodyMapSVG(muscles)}
+      <div class="muscle-roles"><p><b>Principal:</b> ${esc(primary)}</p>${secondary.length?`<p><b>Também trabalha:</b> ${esc(secondary.join(", "))}</p>`:""}</div>
+    </div>
+    <div class="card"><h2>Execução</h2>
+      ${ex.video_url?`<div class="row video-row"><a class="video big" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button></div>
+      <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
+      ${partVideosHTML(ex)}
+    </div>
+    <div class="card"><h2>Como fazer</h2>
+      <div class="meta detail-meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?"<br>Descanso: "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
+      ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span>♛ Recorde</span><b>${pr} kg</b></button>`:""}
+      <div class="row">
+        <button class="primary" data-register="${esc(ex.name)}" type="button">Registrar série</button>
+        ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
+      </div>
+      <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
+    </div>
+    <div class="card"><h2>Progressão</h2>${chartSVG(ex)}
+      ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
+        hist.map(h=>`<div class="logline"><span class="nowrap">${fmtShort(h.date)}</span><span>${h.sets.map(s=>esc(s.load_kg)+" kg"+(s.reps?" × "+esc(s.reps):"")).join(" · ")}</span><button class="icon-btn" data-delete-day="${esc(ex.name)}|${h.date}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
+      }</details>`:`<p class="small muted">Sem registro ainda.</p>`}
+    </div>
+  </section>`;
 }
 function bindExerciseActions(scope){
  bindTechniques(scope);
@@ -693,7 +786,7 @@ function renderResumo(){
     <div class="hero">
       <div class="kicker">Próximo treino · ${esc(nx.day)}</div>
       <h1>Treino ${esc(nx.letter)}</h1>
-      <p>${esc(nx.focus)}</p>${bodyMapSVG(musclesForWorkout(nx.letter),true)}
+      <p>${esc(nx.focus)}</p>${bodyMapSVG(musclesForWorkout(nx.letter),true,true)}<div class="row"><button class="primary" data-go-screen="${esc(nx.letter)}" type="button">Abrir Treino ${esc(nx.letter)}</button></div>
       <div class="metrics">
         <div class="metric"><b data-count="${exerciseCountInWeek(todayISO())}">0</b><span>exercícios na semana</span></div>
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
@@ -702,7 +795,7 @@ function renderResumo(){
     </div>
     <div class="card"><h2>Esta semana</h2>${weekStrip()}
       <p class="small muted">${esc(streakPhrase())}</p></div>
-    ${calendarHTML()}
+    <div class="card"><h2>Calendário</h2><p class="small muted">Veja seus dias de treino e o resumo de cada dia.</p><button class="primary" data-go-screen="Calendario" type="button">Abrir calendário</button></div>
     <div class="card"><h2>Buscar exercício</h2>
       <div class="search-row"><input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
       <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
@@ -719,8 +812,8 @@ function renderWorkout(letter){
   const w=workouts.find(x=>x.letter===letter);
   const list=exercises.filter(e=>e.workout===letter).sort((a,b)=>a.position-b.position);
   return `<section class="view">
-    <div class="hero"><div class="kicker">${esc(w.day||"Seu treino")}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p>${bodyMapSVG(musclesForWorkout(letter))}</div>
-    ${list.map((ex,i)=>exerciseCard(ex,i)).join("")}
+    <div class="hero"><div class="kicker">${esc(w.day||"Seu treino")}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p>${bodyMapSVG(musclesForWorkout(letter),false,true)}</div>
+    <div class="ex-list">${list.map((ex,i)=>exerciseListItem(ex,i)).join("")}</div><p class="small muted list-hint">Toque num exercício para ver músculos, vídeo, técnica e registrar a série.</p>
   </section>`;
 }
 function renderRecordes(){
@@ -728,23 +821,34 @@ function renderRecordes(){
   return `<section class="view">
     <div class="hero"><div class="kicker">Recordes</div><h1 data-count="${rows.length}">0</h1><p>exercícios com recorde registrado</p></div>
     ${monthlyRankingHTML()}
-    <div class="card">${rows.map((r,i)=>`<div class="pr" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${r.pr} kg</b></div>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
+    <div class="card">${rows.map((r,i)=>`<button class="pr pr-button" data-open-ex="${esc(r.ex.name)}" type="button" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${r.pr} kg</b></button>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
   </section>`;
+}
+function renderCalendario(){
+  return `<section class="view"><div class="hero"><div class="kicker">Seu histórico</div><h1>Calendário</h1><p>Toque num dia para ver o resumo do treino.</p></div>${calendarHTML()}</section>`;
 }
 function render(){
   const needsOnboarding=!exercises.length;
-  $("#tabs").hidden=needsOnboarding;
+  renderDrawer();
   if(needsOnboarding){
     $("#app").innerHTML=onboardingHTML(); bindOnboarding(); return;
   }
-  renderTabs();
   const app=$("#app");
-  const names=["Resumo",...workouts.map(w=>w.letter),"Recordes"];
+  const names=["Resumo",...workouts.map(w=>w.letter),"Calendario","Recordes"];
   const idx=names.indexOf(tab), dir=idx===lastTabIndex?0:(idx>lastTabIndex?1:-1);
   lastTabIndex=idx;
-  app.innerHTML = tab==="Resumo" ? renderResumo() : tab==="Recordes" ? renderRecordes() : renderWorkout(tab);
-  const view=app.querySelector(".view"); if(view && dir) view.dataset.dir=dir;
+  const detail=detailExercise?exercises.find(e=>e.name===detailExercise):null;
+  if(detailExercise&&!detail) detailExercise=null;
+  app.innerHTML = detail ? exerciseDetailHTML(detail)
+    : tab==="Resumo" ? renderResumo()
+    : tab==="Calendario" ? renderCalendario()
+    : tab==="Recordes" ? renderRecordes()
+    : renderWorkout(tab);
+  const view=app.querySelector(".view"); if(view && dir && !detail) view.dataset.dir=dir;
   app.querySelectorAll("[data-count]").forEach(el=>countUp(el,Number(el.dataset.count)));
+  app.querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
+  app.querySelectorAll("[data-go-screen]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.goScreen)));
+  $("#detailBack")?.addEventListener("click",()=>{detailExercise=null;render();window.scrollTo({top:0});});
   bindExerciseActions(app);
   const prev=$("#calPrev"), next=$("#calNext");
   if(prev) prev.addEventListener("click",()=>{calCursor.m--; if(calCursor.m<0){calCursor.m=11;calCursor.y--;} render();});
@@ -755,7 +859,7 @@ function render(){
   if(search) search.addEventListener("input",()=>{
     searchTerm=search.value;
     $("#searchResults").innerHTML=searchResultsHTML();
-    bindExerciseActions($("#searchResults"));
+    $("#searchResults").querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
   });
 }
 
@@ -898,9 +1002,8 @@ setInterval(async()=>{if(sb&&user&&document.visibilityState==="visible"){try{awa
   const head=document.createElement("div"); head.id="profileHead"; head.className="profile-head";
   top.replaceChild(head,old);
   renderProfileHead();
-  const setBtn=document.createElement("button");setBtn.className="ghost";setBtn.type="button";setBtn.textContent="Ajustes";setBtn.setAttribute("aria-label","Ajustes");
-  setBtn.addEventListener("click",openSettings);
-  document.querySelector(".top-actions").prepend(setBtn);
+  $("#drawerScrim")?.addEventListener("click",closeDrawer);
+  document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
   bindTimer();
   try{
     await bindAuth();
