@@ -901,3 +901,13 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .howto-steps{margin:10px 0 2px;padding-left:22px;line-height:1.55;color:var(--muted)}
 .howto-steps li{margin:6px 0;overflow-wrap:break-word}
 .howto[open] .howto-steps{animation:hero-item 320ms var(--ease-enter) both}
+.set-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 2px}
+.set-label{font-weight:700}
+.nocount{display:inline-flex;align-items:center;gap:8px;font-size:.9rem;color:var(--muted,#8a93a6);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nocount input{position:absolute;opacity:0;width:44px;height:28px;margin:0;cursor:pointer}
+.nocount .switch{width:44px;height:28px;border-radius:999px;background:var(--line,#2a3040);position:relative;transition:background 220ms cubic-bezier(.32,.72,0,1);flex-shrink:0}
+.nocount .switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform 220ms cubic-bezier(.32,.72,0,1)}
+.nocount input:checked + .switch{background:var(--cobalt,#1763ff)}
+.nocount input:checked + .switch::after{transform:translateX(16px)}
+.nocount input:focus-visible + .switch{outline:2px solid var(--cobalt,#1763ff);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.nocount .switch,.nocount .switch::after{transition:none}}
