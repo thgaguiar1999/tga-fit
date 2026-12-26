@@ -777,3 +777,112 @@ footer{overflow-wrap:break-word}
 .video{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .form .primary{grid-column:1/-1}
+
+/* ============================================================
+   MOTION — ajuste Thiago 2026-12-26: fim do "segundo balanço".
+   Causa: troca de aba empilhava View Transition (snapshot da
+   tela toda) + animação da .view + cascata dos cartões em CSS
+   E WAAPI nos mesmos elementos + pop global de toque brigando
+   com o :active. Resultado no iPhone: mini travada.
+   Agora: UM movimento contínuo por troca de tela, Premium
+   (skill motion-design LottieFiles: 350-600ms, sem overshoot),
+   só transform/opacity, orçamento total <= 560ms.
+   ============================================================ */
+:root{
+  --ease-enter:cubic-bezier(.32,.72,0,1);
+  --ease-settle:cubic-bezier(.32,.72,0,1); /* sem overshoot */
+  --dur-quick:140ms; --dur-standard:280ms; --dur-slow:420ms;
+}
+/* View Transition desligada de vez (JS nem chama mais) */
+::view-transition-old(root),::view-transition-new(root){animation:none!important}
+
+/* Troca de aba: a tela entra uma vez; cartões acompanham na
+   mesma onda (delay teto 140ms), sem segunda cascata. */
+@keyframes view-single{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes view-single-r{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes view-single-l{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+.view,.detail-view{animation:view-single 420ms var(--ease-enter) both}
+.view[data-dir="1"]{animation:view-single-r 420ms var(--ease-enter) both}
+.view[data-dir="-1"]{animation:view-single-l 420ms var(--ease-enter) both}
+@keyframes card-single{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.view>.card,.view>.hero,.onboard-grid>.onboard-card,.ex,.ex-item,.pr,.form,.profile-head{
+  animation:card-single 420ms var(--ease-enter) both}
+.view>.card:nth-of-type(2),.onboard-grid>.onboard-card:nth-child(2){animation-delay:50ms}
+.view>.card:nth-of-type(3),.onboard-grid>.onboard-card:nth-child(3){animation-delay:100ms}
+.view>.card:nth-of-type(n+4){animation-delay:140ms}
+.ex-item,.pr{animation-delay:0ms}
+/* Hero move como bloco único; filhos não fazem cascata própria */
+.hero .kicker,.hero h1,.hero p,.hero .metrics{animation:none}
+/* Ambiente infinito fora: pintava/compunha sem parar no iPhone */
+.hero::before,.hero::after,.pr::after{animation:none!important}
+
+/* Calendário/mini-calendário: onda curta, sem pop/overshoot,
+   sem pulso de box-shadow (paint) no dia de hoje */
+@keyframes cell-in{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
+@keyframes cell-pop{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
+.week .day,.cal .day,.mini-day,.day.today{animation:cell-in 320ms var(--ease-enter) both}
+.week .day:nth-child(n),.mini-cal .mini-day:nth-child(n){animation-delay:0ms}
+.cal .day{transition:transform 160ms var(--ease-premium)}
+.cal button.day:active{transform:scale(.94)}
+.cal .day.selected{transform:scale(1.03)}
+
+/* Toque: um scale só, rápido na ida, assentamento premium */
+.primary,.video,.ghost,.chip,.tab,.avatar,.drawer-item,.ex-item,.onboard-card,.metric{
+  transition:transform 200ms var(--ease-premium),background 240ms var(--ease-premium),
+    color 240ms var(--ease-premium),border-color 240ms var(--ease-premium)}
+.primary:active,.video:active,.ghost:active,.chip:active{transform:scale(.97);transition-duration:100ms}
+.tab.active{transform:scale(1.02)}
+.tab:active{transform:scale(.97);transition-duration:100ms}
+.avatar:active{transform:scale(.95);transition-duration:100ms}
+.drawer-item:active,.ex-item:active{transform:scale(.985)}
+.onboard-card:active{transform:scale(.985)}
+.ex{transition:transform 200ms var(--ease-premium)}
+@media(hover:hover){.ex:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(16,19,25,.10)}}
+
+/* Drawer/folha/banner: uma entrada cada, sem @starting-style
+   duplicando a animação; will-change só com a camada aberta */
+.drawer{transition:transform 400ms var(--ease-enter)}
+body.drawer-open .drawer{will-change:transform}
+.drawer-scrim{transition:opacity 260ms var(--ease-premium)}
+.sheet{animation:fade-in 220ms var(--ease-premium) both}
+.sheet-card,.modal-card{animation:sheet-in 380ms var(--ease-enter) both;transition:none}
+.sheet:not([hidden]) .sheet-card{will-change:transform,opacity}
+.sheet.closing{animation:fade-out 200ms var(--ease-exit) both}
+.sheet.closing .sheet-card{animation:sheet-out 200ms var(--ease-exit) both}
+@keyframes sheet-in{from{opacity:0;transform:translateY(36px)}to{opacity:1;transform:none}}
+@keyframes sheet-out{to{opacity:0;transform:translateY(28px)}}
+.banner{animation:banner-in 360ms var(--ease-enter) both;transition:none}
+@keyframes banner-in{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+.banner.success{animation:banner-in 360ms var(--ease-enter) both}
+@keyframes success-pop{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+
+/* Próximo treino: um movimento (painel), chevron acompanha */
+.next-panel{transition:grid-template-rows 300ms var(--ease-enter),opacity 220ms var(--ease-premium)}
+.next-toggle-ico{transition:transform 280ms var(--ease-enter)}
+
+/* Gráfico: linha desenhada uma vez pelo WAAPI ao entrar na tela;
+   CSS não anima por cima. Pontos idem, sem overshoot. */
+.chart-line,.chart .chart-line{animation:none;stroke-dasharray:1;stroke-dashoffset:0}
+.chart-dot,.chart circle{animation:none;transition:none}
+@keyframes dot-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+
+/* Timer/detalhes: sem segundo pulso exagerado */
+.timer-display{transition:transform 160ms var(--ease-premium),color 240ms var(--ease-premium)}
+.timer-display.tick{transform:scale(1.02)}
+.timer-display.done{animation:timer-done 560ms var(--ease-premium) 2}
+@keyframes timer-done{0%,100%{transform:scale(1)}40%{transform:scale(1.05)}}
+details[open] .logline{animation:card-single 300ms var(--ease-enter) both}
+details[open] .logline:nth-child(n){animation-delay:0ms}
+.avatar img{animation:avatar-in 420ms var(--ease-enter) both}
+@keyframes avatar-in{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:scale(1)}}
+.avatar-plus{animation:badge-pop 300ms var(--ease-enter) 200ms both}
+@keyframes badge-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+
+/* Movimento reduzido: tudo parado, sem exceção nova */
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .scroll-progress{display:none}
+  .chart-line,.chart .chart-line{stroke-dashoffset:0!important}
+  .timer-ring .ring-fg{transition:none!important}
+}
