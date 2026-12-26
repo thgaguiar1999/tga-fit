@@ -889,6 +889,111 @@ function archiveCurrentWorkout(reason){
  if(hist[0]&&hist[0].signature===snap.signature&&hist[0].date===snap.date)return true; // retry não duplica
  return saveWorkoutHistory([snap,...hist]);
 }
+// ===== Arquivo do treino (salvar no celular / enviar de volta) =====
+const WORKOUT_FILE_MAX_BYTES=1024*1024;
+function workoutFilePayload(snap){
+ return {app:"TGA Fit",type:"tga-fit-treino",version:1,
+  exported_at:new Date().toISOString(),date:snap.date||todayISO(),
+  workout_meta:snap.workout_meta||{},exercises:snap.exercises||[]};
+}
+function workoutFileName(snap){
+ const d=validISODate(snap&&snap.date)?snap.date:todayISO();
+ return "tga-fit-treino-"+d+".json";
+}
+async function saveWorkoutFile(snap){
+ if(!snap||!snap.exercises||!snap.exercises.length){showBanner("Não há treino para salvar em arquivo.");return false}
+ const filename=workoutFileName(snap);
+ const blob=new Blob([JSON.stringify(workoutFilePayload(snap),null,2)],{type:"application/json"});
+ try{
+  const file=new File([blob],filename,{type:"application/json"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+   await navigator.share({files:[file],title:"Treino - TGA Fit"});
+   showBanner("Arquivo do treino pronto: "+esc(filename),true); return true;
+  }
+ }catch(err){
+  if(err&&err.name==="AbortError")return false; // cancelou: não força download
+ }
+ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename;
+ document.body.appendChild(a); a.click(); a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ showBanner("Arquivo do treino baixado: "+esc(filename)+". Guarde no celular para enviar de volta quando quiser.",true);
+ return true;
+}
+// Valida e limpa um arquivo de treino enviado. Nunca confia no conteúdo:
+// limites, letras A-F, campos cortados, vídeo só Instagram, nome ofensivo fora.
+function validateWorkoutFileData(data){
+ if(!data||typeof data!=="object"||Array.isArray(data))throw new Error("esse arquivo não é um treino do TGA Fit.");
+ if(data.type&&data.type!=="tga-fit-treino")throw new Error("esse arquivo não é um treino do TGA Fit.");
+ const raw=Array.isArray(data.exercises)?data.exercises:null;
+ if(!raw||!raw.length)throw new Error("não encontrei exercícios nesse arquivo.");
+ if(raw.length>240)throw new Error("arquivo com exercícios demais (máx. 240).");
+ const metaIn=(data.workout_meta&&typeof data.workout_meta==="object"&&!Array.isArray(data.workout_meta))?data.workout_meta:{};
+ const workout_meta={};
+ for(const letter of ["A","B","C","D","E","F"]){
+  const m=metaIn[letter];
+  if(m&&typeof m==="object")workout_meta[letter]={day:clamp(m.day,30),focus:clamp(m.focus,60)};
+ }
+ const byWorkout={};
+ for(const item of raw){
+  if(!item||typeof item!=="object"||Array.isArray(item))continue;
+  const letter=String(item.workout||"A").trim().toUpperCase();
+  if(!/^[A-F]$/.test(letter))continue;
+  const name=clamp(String(item.name||"").trim(),110);
+  if(!name)continue;
+  if(isBlockedName(name))throw new Error("o arquivo tem nome de exercício ofensivo; remova para importar.");
+  byWorkout[letter]=byWorkout[letter]||[];
+  if(byWorkout[letter].length>=40)continue;
+  if(byWorkout[letter].some(e=>normalizeName(e.name)===normalizeName(name)))continue;
+  byWorkout[letter].push({
+   workout:letter,position:byWorkout[letter].length+1,name,
+   key:window.TGAWorkoutParser?window.TGAWorkoutParser.slug(name):normalizeName(name).replace(/[^a-z0-9]+/g,"-"),
+   sets_reps:clamp(item.sets_reps,60),technique:clamp(item.technique,90),
+   rest:clamp(item.rest,30),plan_load:clamp(item.plan_load,60),
+   video_url:safeVideoUrl(item.video_url),video_author:clamp(item.video_author,60)});
+ }
+ const rows=["A","B","C","D","E","F"].flatMap(l=>byWorkout[l]||[]);
+ if(!rows.length)throw new Error("não encontrei exercícios válidos nesse arquivo.");
+ for(const l of Object.keys(workout_meta))if(!byWorkout[l])delete workout_meta[l];
+ if(Object.values(workout_meta).some(m=>isBlockedName(m.focus)))throw new Error("o arquivo tem foco de treino ofensivo; remova para importar.");
+ const date=validISODate(String(data.date||"").slice(0,10))?String(data.date).slice(0,10):null;
+ return {rows,workout_meta,date};
+}
+async function onWorkoutFileChosen(file){
+ if(!file)return;
+ if(sb&&!user){showBanner("Entre com Google primeiro para importar o arquivo na sua conta.");return}
+ if(file.size>WORKOUT_FILE_MAX_BYTES){showBanner("Arquivo muito grande para um treino (máx. 1 MB). Nada foi importado.");return}
+ if(!/\.json$/i.test(file.name)&&file.type&&file.type!=="application/json"){
+  showBanner("Envie o arquivo .json do treino que você salvou. Nada foi importado.");return}
+ let parsed;
+ try{
+  parsed=validateWorkoutFileData(JSON.parse(await file.text()));
+ }catch(err){
+  showBanner("Não consegui importar esse arquivo: "+esc(err&&err.message?err.message:"arquivo inválido")+" Nada foi alterado.");
+  return;
+ }
+ const letters=[...new Set(parsed.rows.map(e=>e.workout))].sort();
+ const focus=letters.map(l=>{const f=parsed.workout_meta[l]&&parsed.workout_meta[l].focus;
+  return "Treino "+l+(f?" ("+f+")":"")}).join(" · ");
+ const list=parsed.rows.map(e=>`<li>Treino ${esc(e.workout)} · ${esc(e.name)}${e.sets_reps?" — "+esc(e.sets_reps):""}</li>`).join("");
+ confirmWorkoutSwap({
+  title:"Importar treino do arquivo?",
+  text:"Arquivo"+(parsed.date?" de "+fmtDate(parsed.date):"")+": "+parsed.rows.length+" exercício(s) em "+
+       letters.length+" treino(s)"+(focus?" — "+focus:"")+". Ele vira o treino atual; "+
+       (exercises.length?"o de hoje vai para o histórico deste aparelho e ":"")+
+       "nenhuma carga registrada é apagada. Confira a lista antes de confirmar.",
+  extraHTML:`<details class="howto" open><summary>Exercícios do arquivo</summary><ul class="history-ex-list">${list}</ul></details>`,
+  confirmLabel:exercises.length?"Importar e guardar o atual":"Importar este treino",
+  saveCurrentFile:exercises.length>0,
+  onConfirm:async()=>{
+   const ok=await replaceCurrentExercises(parsed.rows,parsed.workout_meta,"substituído por arquivo");
+   if(ok)finishWorkoutSwap("✓ Treino do arquivo importado. Suas cargas foram mantidas.");
+  }});
+}
+function bindWorkoutFileInput(scope){
+ (scope||document).querySelectorAll("[data-workout-file-input]").forEach(input=>{
+  input.addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";onWorkoutFileChosen(f)});
+ });
+}
 function setCurrentWorkoutSince(date){
  try{localStorage.setItem(accountKey("tga-current-workout"),
   JSON.stringify({since:date||todayISO(),signature:exercisesSignature(exercises)}))}catch(e){}
@@ -986,19 +1091,24 @@ function openWorkoutHistory(){
    </details>
    <div class="row">
     <button class="primary" data-restore-history="${i}" type="button">Restaurar este treino</button>
-    <button class="ghost" data-download-history="${i}" type="button">Baixar cópia (JSON)</button>
+    <button class="ghost" data-download-history="${i}" type="button">Salvar em arquivo</button>
    </div></div>`;
  }).join(""):`<p class="muted">Nenhuma versão anterior guardada ainda. Ao adicionar um novo treino, o atual fica aqui.</p>`;
  showModal("Histórico de treinos",`
-  <p class="small muted">Versões anteriores ficam guardadas neste aparelho, ligadas à sua conta (sem tabela nova no banco). Sair da conta apaga este histórico local — baixe uma cópia se quiser guardar fora. Suas cargas registradas nunca são apagadas numa troca.</p>
+  <p class="small muted">Versões anteriores ficam guardadas neste aparelho, ligadas à sua conta (sem tabela nova no banco). Sair da conta apaga este histórico local — salve o treino em arquivo no celular para guardar fora e enviar de volta quando quiser. Suas cargas registradas nunca são apagadas numa troca.</p>
+  <div class="row">
+   ${exercises.length?`<button class="ghost" id="saveCurrentWorkoutFile" type="button">Salvar treino atual em arquivo</button>`:""}
+   <label class="ghost file-btn">Enviar arquivo de treino<input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
+  </div>
   ${body}`);
+ $("#saveCurrentWorkoutFile")?.addEventListener("click",e=>{
+  if(e.currentTarget.disabled)return; e.currentTarget.disabled=true;
+  saveWorkoutFile(snapshotCurrentWorkout("arquivo")).finally(()=>{const b=$("#saveCurrentWorkoutFile");if(b)b.disabled=false});
+ });
+ bindWorkoutFileInput();
  document.querySelectorAll("[data-download-history]").forEach(b=>b.addEventListener("click",()=>{
-  const h=loadWorkoutHistory()[Number(b.dataset.downloadHistory)]; if(!h)return;
-  const blob=new Blob([JSON.stringify(h,null,2)],{type:"application/json"});
-  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-  a.download="tga-fit-treino-anterior-"+h.date+".json";
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  const h=loadWorkoutHistory()[Number(b.dataset.downloadHistory)]; if(!h||b.disabled)return;
+  b.disabled=true; saveWorkoutFile(h).finally(()=>{b.disabled=false});
  }));
  document.querySelectorAll("[data-restore-history]").forEach(b=>b.addEventListener("click",()=>{
   const h=loadWorkoutHistory()[Number(b.dataset.restoreHistory)]; if(!h)return;
@@ -1006,7 +1116,7 @@ function openWorkoutHistory(){
    title:"Restaurar treino anterior?",
    text:"O treino de "+fmtDate(h.date)+" ("+h.exercises.length+" exercícios) volta a ser o atual. "+
         "O treino de hoje vai para o histórico deste aparelho e nenhuma carga registrada é apagada.",
-   confirmLabel:"Restaurar e guardar o atual",
+   confirmLabel:"Restaurar e guardar o atual",saveCurrentFile:exercises.length>0,
    onConfirm:async()=>{
     const ok=await replaceCurrentExercises(h.exercises.map(e=>({...e})),
       JSON.parse(JSON.stringify(h.workout_meta||{})),"restaurado");
@@ -1014,9 +1124,15 @@ function openWorkoutHistory(){
    }});
  }));
 }
-function confirmWorkoutSwap({title,text,confirmLabel,onConfirm}){
- showModal(title,`<p>${esc(text)}</p>
+function confirmWorkoutSwap({title,text,confirmLabel,onConfirm,extraHTML,saveCurrentFile}){
+ showModal(title,`<p>${esc(text)}</p>${extraHTML||""}
+  ${saveCurrentFile?`<div class="row"><button class="ghost" id="saveOldWorkoutFile" type="button">Salvar treino atual em arquivo</button></div>
+  <p class="small muted">Opcional: guarde o arquivo no celular antes de trocar. Depois é só enviar esse arquivo em Histórico de treinos ou Adicionar novo treino.</p>`:""}
   <div class="row"><button class="primary" id="confirmSwap" type="button">${esc(confirmLabel)}</button></div>`);
+ $("#saveOldWorkoutFile")?.addEventListener("click",e=>{
+  if(e.currentTarget.disabled)return; e.currentTarget.disabled=true;
+  saveWorkoutFile(snapshotCurrentWorkout("arquivo")).finally(()=>{const b=$("#saveOldWorkoutFile");if(b)b.disabled=false});
+ });
  $("#confirmSwap").addEventListener("click",async e=>{
   if(busy||e.currentTarget.disabled)return;
   e.currentTarget.disabled=true; busy=true;
@@ -1036,6 +1152,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Importar PDF com texto</b><small>Funciona em PDF com texto selecionável. Foto/scan sem texto não é reconhecido.</small></button>
    <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
+   <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
   </div>
   ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}`;
  }else if(onboardingStep==="pdf"){
@@ -1130,7 +1247,7 @@ async function saveDraftInner(){
    text:"O novo treino ("+rows.length+" exercícios em "+draftWorkouts.length+" treino(s)) vira o atual. "+
         "O treino de hoje ("+oldCount+" exercícios em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos deste aparelho, "+
         "ligado à sua conta, e nenhuma carga registrada é apagada.",
-   confirmLabel:"Confirmar substituição",
+   confirmLabel:"Confirmar substituição",saveCurrentFile:true,
    onConfirm:async()=>{
     const ok=await replaceCurrentExercises(rows,newMeta,"substituído");
     if(ok)finishWorkoutSwap("✓ Novo treino ativo. O anterior ficou no histórico deste aparelho e suas cargas foram mantidas.");
@@ -1212,6 +1329,7 @@ function bindOnboarding(){
   if(onboardingStep==="manual"&&!draftWorkouts.length)draftWorkouts=emptyDraft();
   render();
  }));
+ bindWorkoutFileInput();
  $("#onboardLogin")?.addEventListener("click",()=>$("#authBtn").click());
  $("#seedImport")?.addEventListener("click",importSeed);
  $("#pdfInput")?.addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";onPdfChosen(f)});
