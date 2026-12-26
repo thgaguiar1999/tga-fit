@@ -1,6 +1,6 @@
 # TGA Fit off-Muse — v1 (v3.0)
 
-Dashboard de treino fora do Muse: **um link único, login com Google, cada
+App de treino fora do Muse: **um link único, login com Google, cada
 pessoa enxerga só o próprio treino**. App estático (HTML/CSS/JS puro, sem
 build) na Vercel + banco/login no Supabase, os dois no plano grátis.
 
@@ -9,7 +9,7 @@ Vercel Hobby + Supabase Free; registro pelo chat com o mlk doido continua em
 paralelo (o dashboard do Muse segue como espelho).
 
 Conta nova nasce zerada e cai em **Monte seu treino**, com três caminhos:
-escanear PDF com texto, usar a IA preferida com prompt copiável ou montar
+importar PDF com texto, usar a IA preferida com prompt copiável ou montar
 manualmente pela biblioteca. Tudo passa por revisão editável antes de salvar.
 O treino pessoal do Thiago não é padrão para ninguém; a importação dele fica
 como opção discreta no onboarding. Sem Supabase configurado, o modo demo salva
@@ -66,8 +66,8 @@ A chave anon é pública por desenho: quem protege os dados é o RLS do banco
 2. Abra o link da Vercel no celular → **Entrar com Google**. Conta vazia cai
    no onboarding **Monte seu treino**: PDF, IA preferida ou manual, sempre com
    revisão antes de salvar na conta da pessoa.
-3. Toque no círculo de foto no canto superior esquerdo pra trocar a foto
-   (galeria) e no nome pra editar. Nome e foto vêm do Google na primeira
+3. Toque no círculo de foto no canto superior esquerdo para trocar a foto
+   (galeria) e no nome para editar. Nome e foto vêm do Google na primeira
    entrada e ficam salvos na sua conta.
 
 ## Arquivos
@@ -80,10 +80,10 @@ A chave anon é pública por desenho: quem protege os dados é o RLS do banco
 - O Supabase Free **pausa o projeto após ~1 semana sem uso**; abrir o app
   acorda, mas pode demorar. Sem backup automático: guarde o `seed.json` e
   peça exportações ao mlk doido de tempos em tempos.
-- A Vercel Hobby é **só pra uso pessoal/não comercial**. Quando o TGA virar
-  produto, migra pros planos pagos sem refazer o app.
+- A Vercel Hobby é **só para uso pessoal/não comercial**. Quando o TGA virar
+  produto, migra para os planos pagos sem refazer o app.
 - A foto de perfil fica como imagem comprimida (320×320) no banco — simples
-  e suficiente pra v1; vira Storage quando tiver muita gente.
+  e suficiente para a v1; vira Storage quando tiver muita gente.
 
 ## Rodar local (demo)
 ```bash
