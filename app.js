@@ -421,7 +421,7 @@ function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300
 // mãos-tronco-quadril-pernas-pés conectados). Os músculos são regiões
 // INTERNAS recortadas pela silhueta (clipPath): compartilham bordas com
 // os vizinhos e com o contorno do corpo — sem gaps, sem cápsulas soltas.
-// Principal azul vivo cheio dos dois lados, secundário azul fechado cheio,
+// Principal azul vivo e opaco dos dois lados, secundário azul translúcido,
 // neutro grafite com linhas anatômicas sutis. SÓ no detalhe do exercício.
 // Coordenadas: figura 200x360, metade direita definida e espelhada.
 // Proporções clássicas (referência vitruviana de proporção, sem copiar o
