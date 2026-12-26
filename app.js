@@ -27,7 +27,9 @@ function countUp(el,target,dur=750){
 }
 let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="";
 let lastTabIndex=0;
-let profile={display_name:"Thiago Gomes", avatar_url:""};
+let profile={display_name:"Seu nome", avatar_url:""};
+let onboardingStep="choose", draftWorkouts=[], draftSource="", onboardingMessage="", manualLetter="A", libraryGroup="Peito", pdfBusy=false;
+let workoutMeta={}; try{workoutMeta=JSON.parse(localStorage.getItem("tga-workout-meta")||"{}")}catch(e){}
 
 function loadLocalProfile(){
   try{ const p=JSON.parse(localStorage.getItem("tga-profile")||"null"); if(p) profile={...profile,...p}; }catch(e){}
@@ -55,7 +57,7 @@ async function loadProfile(){
     }
     saveLocalProfile();
   }
-  renderProfileHead();
+  renderProfileHead(); if(user) checkNameEasterEgg(profile.display_name);
 }
 function initials(name){ return String(name||"T").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase(); }
 function renderProfileHead(){
@@ -76,7 +78,7 @@ function renderProfileHead(){
     const name=prompt("Como você quer aparecer no dashboard?",profile.display_name||"");
     if(name===null) return;
     profile.display_name=name.trim()||profile.display_name;
-    await saveProfile();
+    await saveProfile(); checkNameEasterEgg(profile.display_name);
   });
 }
 function onAvatarChosen(ev){
@@ -99,8 +101,31 @@ function showBanner(html,success){ const b=$("#banner"); b.innerHTML=html; b.cla
 function hideBanner(){ $("#banner").hidden=true; }
 
 async function loadSeed(){
-  const r=await fetch("seed.json"); seed=await r.json();
-  workouts=seed.workouts; exercises=seed.exercises; logs=seed.logs;
+  if(seed) return seed;
+  const r=await fetch("seed.json"); if(!r.ok) throw new Error("seed indisponível");
+  seed=await r.json(); return seed;
+}
+function deriveWorkouts(){
+  const letters=[...new Set(exercises.map(e=>e.workout).filter(Boolean))].sort();
+  workouts=letters.map(letter=>({letter,day:workoutMeta[letter]?.day||"",focus:workoutMeta[letter]?.focus||inferWorkoutFocus(letter)}));
+  if(tab!=="Resumo"&&tab!=="Recordes"&&!letters.includes(tab)) tab="Resumo";
+}
+function inferWorkoutFocus(letter){
+  const names=exercises.filter(e=>e.workout===letter).map(e=>normalizeName(e.name)).join(" ");
+  const groups=[["Costas",["remada","puxada","pulley","serrote"]],["Peito",["supino","crucifixo","voador"]],["Pernas",["agachamento","leg","hack","extensora","flexor"]],["Ombros",["desenvolvimento","elevacao","crucifixo invertido"]],["Braços",["rosca","triceps","biceps"]],["Posterior e glúteo",["stiff","terra","gluteo","abdutor"]],["Panturrilha",["panturrilha"]],["Abdômen",["abdominal","prancha"]]];
+  const found=groups.filter(([,keys])=>keys.some(k=>names.includes(k))).map(([name])=>name);
+  return found.slice(0,2).join(" + ")||"Seu treino";
+}
+function saveWorkoutMeta(){ try{localStorage.setItem("tga-workout-meta",JSON.stringify(workoutMeta))}catch(e){} }
+function loadLocalData(){
+  try{
+    exercises=JSON.parse(localStorage.getItem("tga-demo-exercises")||"[]");
+    logs=JSON.parse(localStorage.getItem("tga-demo-logs")||"[]");
+  }catch(e){exercises=[];logs=[]}
+  deriveWorkouts();
+}
+function saveLocalData(){
+  try{localStorage.setItem("tga-demo-exercises",JSON.stringify(exercises));localStorage.setItem("tga-demo-logs",JSON.stringify(logs))}catch(e){}
 }
 async function loadFromSupabase(){
   const [ex,lg]=await Promise.all([
@@ -108,24 +133,21 @@ async function loadFromSupabase(){
     sb.from("logs").select("*").order("date").order("id")
   ]);
   if(ex.error) throw ex.error; if(lg.error) throw lg.error;
-  exercises=ex.data; logs=lg.data;
-  if(!exercises.length){
-    showBanner(`Sua conta está vazia. <button id="importBtn" class="primary" type="button">Importar meu treino (50 exercícios e 202 registros)</button>`);
-    $("#importBtn").addEventListener("click",importSeed);
-    exercises=seed.exercises; logs=seed.logs; // prévia enquanto não importa
-  }
+  exercises=ex.data||[]; logs=lg.data||[]; deriveWorkouts();
 }
 async function importSeed(){
-  if(!sb||!user) return;
+  if(!sb||!user||exercises.length) return;
   showBanner("Importando seu treino…");
+  await loadSeed();
   const exRows=seed.exercises.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}));
   let {error}=await sb.from("exercises").insert(exRows);
   if(error){ showBanner("Erro ao importar exercícios: "+esc(error.message)); return; }
   const logRows=seed.logs.map(l=>({user_id:user.id,date:l.date,workout:l.workout,exercise_name:l.exercise_name,key:l.key,set_label:l.set_label,load_kg:l.load_kg,reps:l.reps,notes:l.notes}));
   ({error}=await sb.from("logs").insert(logRows));
   if(error){ showBanner("Erro ao importar registros: "+esc(error.message)); return; }
-  hideBanner(); await loadFromSupabase(); render();
-  showBanner("Treino importado: 50 exercícios e 202 registros na sua conta.",true);
+  seed.workouts.forEach(w=>workoutMeta[w.letter]={day:w.day,focus:w.focus}); saveWorkoutMeta();
+  hideBanner(); await loadFromSupabase(); tab="Resumo"; render();
+  showBanner("Treino importado para a sua conta.",true);
 }
 
 function exerciseCountInWeek(iso){
@@ -156,7 +178,7 @@ function weekStreak(){
 }
 function nextWorkout(){
   const done=[...logs].sort((a,b)=>a.date.localeCompare(b.date));
-  if(!done.length) return workouts[0];
+  if(!workouts.length) return {letter:"A",day:"",focus:"Monte seu treino"}; if(!done.length) return workouts[0];
   const last=done[done.length-1].workout;
   const idx=workouts.findIndex(w=>w.letter===last);
   return workouts[(idx+1)%workouts.length];
@@ -182,6 +204,351 @@ function chartSVG(ex){
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Progressão de carga"><polygon class="chart-area" points="${area}" fill="var(--cobalt)" opacity="0.12"/><polyline class="chart-line" pathLength="1" points="${line}" fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
 }
 
+
+// ===== Biblioteca, músculos e mapa corporal =====
+const LIBRARY={
+ "Peito":["Supino reto com halteres","Supino inclinado com halteres","Supino declinado","Crucifixo inclinado","Voador / peck deck","Chest press","Flexão de braços"],
+ "Costas":["Remada curvada","Remada baixa","Remada unilateral / serrote","Puxada alta","Pulley frente aberto","Pulley frente supinado","Barra fixa","Meio terra","Pullover"],
+ "Ombros":["Desenvolvimento com halteres","Elevação lateral","Elevação frontal","Crucifixo invertido","Face pull","Encolhimento"],
+ "Braços":["Rosca direta","Rosca alternada","Rosca martelo","Rosca scott","Tríceps corda","Tríceps francês","Tríceps testa","Mergulho nas paralelas"],
+ "Pernas":["Agachamento livre","Leg press 45°","Hack squat","Afundo","Agachamento búlgaro","Cadeira extensora","Mesa flexora","Flexor sentado","Stiff","Elevação pélvica / hip thrust","Cadeira abdutora","Cadeira adutora"],
+ "Panturrilha e core":["Panturrilha em pé","Panturrilha sentado","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
+};
+function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()}
+function musclesForExercise(ex){
+ const n=normalizeName(typeof ex==="string"?ex:ex?.name);
+ const rules=[
+  ["Panturrilha",/panturrilha/],["Abdômen",/abdominal|prancha|core/],["Lombar",/lombar|banco romano/],
+  ["Peitoral",/supino|crucifixo|voador|peck deck|chest press|flexao/],
+  ["Costas",/remada|puxada|pulley|serrote|barra fixa|pulldown|pullover/],
+  ["Deltoides",/desenvolvimento|elevacao (lateral|frontal)|crucifixo invertido|face pull|ombro/],
+  ["Trapézio",/encolhimento|face pull/],["Bíceps",/rosca|biceps|pulley.*supinado|puxada.*supinada/],
+  ["Tríceps",/triceps|mergulho|paralelas|supino.*fechado/],
+  ["Quadríceps",/agachamento|leg press|hack|afundo|bulgaro|extensora|step/],
+  ["Posteriores",/stiff|mesa flexora|flexor|terra|posterior/],
+  ["Glúteos",/gluteo|hip thrust|elevacao pelvica|abdutor|afundo|bulgaro|agachamento|leg press|hack/],
+  ["Adutores",/adutor/],["Abdutores",/abdutor/]
+ ];
+ const found=rules.filter(([,re])=>re.test(n)).map(([m])=>m);
+ return found.length?[...new Set(found)]:["Corpo todo"];
+}
+function musclesForWorkout(letter){return [...new Set(exercises.filter(e=>e.workout===letter).flatMap(musclesForExercise))]}
+function bodyMapSVG(muscles,compact=false){
+ const active=new Set(muscles);
+ const fill=m=>active.has(m)?"var(--cobalt)":"color-mix(in srgb,var(--muted) 28%,transparent)";
+ const label=muscles.join(", ");
+ return `<div class="body-map ${compact?"compact":""}" role="img" aria-label="Músculos trabalhados: ${esc(label)}">
+ <svg viewBox="0 0 120 190" aria-hidden="true">
+  <circle cx="60" cy="14" r="10" fill="${fill("Corpo todo")}"/>
+  <path d="M42 30 Q60 22 78 30 L84 58 L74 62 L72 92 L48 92 L46 62 L36 58 Z" fill="${fill("Costas")}"/>
+  <path d="M43 34 Q52 29 59 34 L59 57 Q50 59 44 53 Z M77 34 Q68 29 61 34 L61 57 Q70 59 76 53 Z" fill="${fill("Peitoral")}"/>
+  <path d="M48 60 L72 60 L70 90 L50 90 Z" fill="${fill("Abdômen")}"/>
+  <path d="M36 32 Q25 38 22 58 L31 61 L39 48 Z M84 32 Q95 38 98 58 L89 61 L81 48 Z" fill="${fill("Deltoides")}"/>
+  <path d="M23 58 L32 61 L29 86 L20 84 Z M97 58 L88 61 L91 86 L100 84 Z" fill="${fill("Bíceps")}"/>
+  <path d="M20 84 L29 86 L27 108 L18 106 Z M100 84 L91 86 L93 108 L102 106 Z" fill="${fill("Tríceps")}"/>
+  <path d="M45 92 L59 92 L57 132 L43 132 Z M61 92 L75 92 L77 132 L63 132 Z" fill="${fill("Quadríceps")}"/>
+  <path d="M43 132 L57 132 L56 160 L45 160 Z M63 132 L77 132 L75 160 L64 160 Z" fill="${fill("Posteriores")}"/>
+  <path d="M45 160 L56 160 L55 182 L43 182 Z M64 160 L75 160 L77 182 L65 182 Z" fill="${fill("Panturrilha")}"/>
+  <path d="M47 88 L73 88 L76 104 L44 104 Z" fill="${fill("Glúteos")}" opacity=".72"/>
+ </svg><div class="muscle-chips">${muscles.map(m=>`<span>${esc(m)}</span>`).join("")}</div></div>`;
+}
+const TECHNIQUES={
+ "drop":"Drop set: ao chegar perto da falha, reduza a carga e continue sem descanso longo.",
+ "drop set":"Drop set: reduza a carga e continue a série sem descanso longo.",
+ "bi-set":"Bi-set: dois exercícios em sequência, descansando só depois do segundo.",
+ "tri-set":"Tri-set: três exercícios em sequência, descansando só depois do terceiro.",
+ "quadri-set":"Quadri-set: quatro estímulos em sequência antes do descanso.",
+ "rest pause":"Rest pause: pause breve no meio da série e retome com a mesma carga.",
+ "pico de contração":"Pico de contração: segure o músculo contraído por cerca de 2 segundos.",
+ "progressão de carga":"Progressão de carga: aumente o peso ao longo das séries mantendo a execução.",
+ "strip set":"Strip set: reduza a carga em etapas e continue até perto da falha.",
+ "falha":"Falha: continue até não conseguir completar outra repetição com boa forma.",
+ "cluster":"Cluster: divida a série em blocos curtos com pausas breves.",
+ "isometria":"Isometria: mantenha a posição e a contração sem movimentar a carga."
+};
+function techniqueHTML(technique){
+ if(!technique) return "";
+ const keys=Object.keys(TECHNIQUES).filter(k=>normalizeName(technique).includes(normalizeName(k)));
+ if(!keys.length) return esc(technique);
+ return keys.map(k=>`<button class="technique" type="button" data-technique="${esc(k)}">${esc(k)}</button>`).join(" · ");
+}
+function bindTechniques(scope){
+ scope.querySelectorAll("[data-technique]").forEach(b=>b.addEventListener("click",()=>{
+  showModal("Técnica",`<p>${esc(TECHNIQUES[b.dataset.technique])}</p>`);
+ }));
+}
+function showModal(title,html,actions=""){
+ closeModal();
+ const wrap=document.createElement("div"); wrap.id="modal"; wrap.className="sheet modal-sheet";
+ wrap.innerHTML=`<div class="sheet-card modal-card"><h2>${esc(title)}</h2><div>${html}</div><div class="row">${actions}<button class="ghost" id="modalClose" type="button">Fechar</button></div></div>`;
+ document.body.appendChild(wrap);
+ $("#modalClose").addEventListener("click",closeModal);
+ wrap.addEventListener("click",e=>{if(e.target===wrap)closeModal()});
+}
+function closeModal(){document.querySelector("#modal")?.remove()}
+function mutantThreshold(ex){
+ const n=normalizeName(ex.name);
+ if(/leg press/.test(n))return 700; if(/agachamento|terra|hack/.test(n))return 350;
+ if(/supino|remada|puxada|pulley/.test(n))return 250; if(/rosca|triceps|elevacao|crucifixo/.test(n))return 120;
+ if(/panturrilha/.test(n))return 400; return 500;
+}
+function lastLoadFor(ex){
+ const mine=logs.filter(l=>l.exercise_name===ex.name&&Number(l.load_kg)>0).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+ return mine[0]?.load_kg||"";
+}
+
+// ===== Onboarding =====
+function emptyDraft(){return [{letter:"A",day:"",focus:"",exercises:[]}]}
+function draftCount(){return draftWorkouts.reduce((n,w)=>n+w.exercises.length,0)}
+function onboardingHTML(){
+ const firstName=(profile.display_name&&profile.display_name!=="Seu nome")?profile.display_name.split(" ")[0]:"";
+ let body="";
+ if(onboardingStep==="choose"){
+  body=`<div class="onboard-grid">
+   <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Escanear PDF do treino</b><small>Envie a ficha e revise o que for reconhecido.</small></button>
+   <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
+   <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
+  </div>
+  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}
+  <details class="seed-discreet"><summary>Sou o Thiago, importar meu treino</summary><p>Opção pessoal para migrar o treino já existente.</p><button class="ghost" id="seedImport" type="button" ${sb&&!user?"disabled":""}>Importar meu treino</button></details>`;
+ }else if(onboardingStep==="pdf"){
+  body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Escanear PDF</h2>
+  <p class="muted">O arquivo é lido no seu aparelho. PDFs com texto selecionável funcionam melhor; foto ou imagem sem texto não vira exercício inventado.</p>
+  <label class="upload-box"><input id="pdfInput" type="file" accept="application/pdf,.pdf" hidden><b>${pdfBusy?"Lendo PDF…":"Escolher PDF do treino"}</b><small>Toque para procurar nos arquivos</small></label>
+  ${onboardingMessage?`<div class="notice">${onboardingMessage}</div>`:""}
+  <div class="row"><button class="ghost" data-onboard="ai" type="button">Usar minha IA</button><button class="ghost" data-onboard="manual" type="button">Montar manualmente</button></div></div>`;
+ }else if(onboardingStep==="ai"){
+  body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Usar sua IA preferida</h2>
+  <p class="muted">Copie o prompt, complete com seu treino na IA que você usa e cole a resposta aqui.</p>
+  <textarea id="aiPrompt" class="textarea" rows="9" readonly>${esc(window.TGAWorkoutParser.AI_PROMPT)}</textarea>
+  <button class="primary" id="copyPrompt" type="button">Copiar prompt</button>
+  <label class="field-label" for="aiResponse">Resposta da IA</label>
+  <textarea id="aiResponse" class="textarea" rows="9" placeholder="Treino A - Costas&#10;Remada curvada | 4x8-12 | 90s | progressão de carga"></textarea>
+  ${onboardingMessage?`<div class="notice">${onboardingMessage}</div>`:""}
+  <button class="primary wide" id="parseAi" type="button">Revisar treino colado</button></div>`;
+ }else if(onboardingStep==="manual"||onboardingStep==="review"){
+  body=reviewHTML(onboardingStep==="manual");
+ }
+ return `<section class="view onboarding">
+  <div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu dashboard nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>
+  ${body}</section>`;
+}
+function reviewHTML(manual=false){
+ if(!draftWorkouts.length)draftWorkouts=emptyDraft();
+ const letters=draftWorkouts.map(w=>w.letter);
+ return `<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button>
+ <h2>${manual?"Montar manualmente":"Revise antes de salvar"}</h2>
+ <p class="muted">${draftCount()} exercício(s) em ${draftWorkouts.length} treino(s). Ajuste nome, séries/reps, técnica e descanso.</p>
+ ${onboardingMessage?`<div class="notice">${onboardingMessage}</div>`:""}
+ ${draftWorkouts.map((w,wi)=>`<section class="draft-workout">
+   <div class="draft-head"><b>Treino ${w.letter}</b><input data-focus="${wi}" value="${esc(w.focus)}" placeholder="Foco (ex.: Costas)" aria-label="Foco do treino ${w.letter}">
+   ${draftWorkouts.length>1?`<button class="icon-btn" data-remove-workout="${wi}" type="button" aria-label="Remover treino">×</button>`:""}</div>
+   ${bodyMapSVG([...new Set(w.exercises.flatMap(musclesForExercise))],true)}
+   ${w.exercises.map((ex,ei)=>`<div class="draft-ex">
+     <input data-ex="${wi}:${ei}:name" value="${esc(ex.name)}" placeholder="Exercício" aria-label="Nome do exercício">
+     <div class="draft-fields">
+      <input data-ex="${wi}:${ei}:sets_reps" value="${esc(ex.sets_reps)}" placeholder="Séries x reps">
+      <input data-ex="${wi}:${ei}:rest" value="${esc(ex.rest)}" placeholder="Descanso">
+      <input data-ex="${wi}:${ei}:technique" value="${esc(ex.technique)}" placeholder="Técnica">
+     </div><button class="icon-btn" data-remove-ex="${wi}:${ei}" type="button" aria-label="Remover exercício">×</button>
+   </div>`).join("")||`<p class="small muted">Nenhum exercício ainda.</p>`}
+   <button class="ghost" data-add-ex="${wi}" type="button">+ Exercício em branco</button>
+ </section>`).join("")}
+ ${draftWorkouts.length<6?`<button class="ghost" id="addWorkout" type="button">+ Adicionar Treino ${"ABCDEF"[draftWorkouts.length]}</button>`:""}
+ ${manual?libraryHTML():""}
+ <button class="primary wide save-draft" id="saveDraft" type="button" ${draftCount()?"":"disabled"}>Salvar meu treino</button></div>`;
+}
+function libraryHTML(){
+ const groups=Object.keys(LIBRARY);
+ return `<section class="library"><h3>Biblioteca de exercícios</h3>
+ <div class="library-groups">${groups.map(g=>`<button class="chip ${g===libraryGroup?"active":""}" data-library-group="${esc(g)}" type="button">${esc(g)}</button>`).join("")}</div>
+ <label class="field-label">Adicionar ao treino
+ <select id="manualLetter">${draftWorkouts.map(w=>`<option value="${w.letter}" ${w.letter===manualLetter?"selected":""}>Treino ${w.letter}</option>`).join("")}</select></label>
+ ${bodyMapSVG(musclesForExercise(LIBRARY[libraryGroup][0]),true)}
+ <div class="library-list">${LIBRARY[libraryGroup].map(name=>`<button type="button" data-library-ex="${esc(name)}"><span>${esc(name)}</span><small>${esc(musclesForExercise(name).join(" · "))}</small><b>+</b></button>`).join("")}</div></section>`;
+}
+function syncDraftFromInputs(){
+ document.querySelectorAll("[data-focus]").forEach(input=>{draftWorkouts[Number(input.dataset.focus)].focus=input.value.trim()});
+ document.querySelectorAll("[data-ex]").forEach(input=>{
+  const [wi,ei,field]=input.dataset.ex.split(":"); draftWorkouts[Number(wi)].exercises[Number(ei)][field]=input.value.trim();
+ });
+}
+function setDraftFromParsed(parsed,source){
+ draftWorkouts=parsed.workouts; draftSource=source; onboardingStep="review"; onboardingMessage="";
+ manualLetter=draftWorkouts[0]?.letter||"A"; render();
+}
+async function saveDraft(){
+ syncDraftFromInputs();
+ draftWorkouts=draftWorkouts.map(w=>({...w,exercises:w.exercises.filter(e=>e.name.trim()).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
+ const rows=draftWorkouts.flatMap(w=>w.exercises);
+ if(sb&&user){
+  const {data,error}=await sb.from("exercises").insert(rows.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}))).select();
+  if(error){onboardingMessage="Não consegui salvar: "+esc(error.message);render();return}
+  exercises=data; logs=[];
+ }else if(!sb){
+  exercises=rows; logs=[]; saveLocalData();
+ }else{
+  onboardingMessage="Entre com Google para salvar o treino na sua conta."; onboardingStep="choose"; render(); return;
+ }
+ draftWorkouts.forEach(w=>workoutMeta[w.letter]={day:w.day||"",focus:w.focus||""}); saveWorkoutMeta();
+ deriveWorkouts(); tab="Resumo"; onboardingStep="choose"; draftWorkouts=[]; render();
+ showBanner("✓ Seu treino foi salvo. Bora treinar.",true);
+}
+let pdfJsPromise=null;
+function loadPdfJs(){
+ if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(pdfJsPromise)return pdfJsPromise;
+ pdfJsPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement("script");
+  script.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  script.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";resolve(window.pdfjsLib)};
+  script.onerror=()=>reject(new Error("Não consegui carregar o leitor de PDF. Confira a conexão e tente de novo."));
+  document.head.appendChild(script);
+ });
+ return pdfJsPromise;
+}
+async function extractPdfText(file){
+ const pdfjs=await loadPdfJs();
+ const pdf=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise;
+ const pages=[];
+ for(let p=1;p<=pdf.numPages;p++){
+  const page=await pdf.getPage(p), content=await page.getTextContent();
+  const rows=new Map();
+  content.items.forEach(item=>{
+   const y=Math.round(item.transform[5]/3)*3;
+   if(!rows.has(y))rows.set(y,[]);
+   rows.get(y).push({x:item.transform[4],text:item.str});
+  });
+  pages.push([...rows.entries()].sort((a,b)=>b[0]-a[0]).map(([,items])=>items.sort((a,b)=>a.x-b.x).map(i=>i.text).join(" ")).join("\n"));
+ }
+ return pages.join("\n");
+}
+async function onPdfChosen(file){
+ if(!file)return;
+ pdfBusy=true; onboardingMessage=""; render();
+ try{
+  const text=await extractPdfText(file);
+  const parsed=window.TGAWorkoutParser.parseWorkoutText(text);
+  pdfBusy=false;
+  if(!parsed.stats.meaningful||!parsed.exerciseCount){
+   onboardingMessage="<b>Não encontrei texto de treino legível nesse PDF.</b><br>Ele parece ser imagem/foto ou uma ficha escaneada sem OCR. Não vou inventar exercícios: use o caminho da sua IA ou monte manualmente.";
+   render(); return;
+  }
+  setDraftFromParsed(parsed,"pdf");
+ }catch(err){
+  pdfBusy=false; onboardingMessage="Não consegui ler esse PDF: "+esc(err.message||err); render();
+ }
+}
+function bindOnboarding(){
+ document.querySelectorAll("[data-onboard]").forEach(b=>b.addEventListener("click",()=>{
+  syncDraftFromInputs(); onboardingStep=b.dataset.onboard; onboardingMessage="";
+  if(onboardingStep==="manual"&&!draftWorkouts.length)draftWorkouts=emptyDraft();
+  render();
+ }));
+ $("#onboardLogin")?.addEventListener("click",()=>$("#authBtn").click());
+ $("#seedImport")?.addEventListener("click",importSeed);
+ $("#pdfInput")?.addEventListener("change",e=>onPdfChosen(e.target.files[0]));
+ $("#copyPrompt")?.addEventListener("click",async()=>{
+  const text=$("#aiPrompt").value;
+  try{await navigator.clipboard.writeText(text);showBanner("✓ Prompt copiado.",true)}
+  catch(e){$("#aiPrompt").select();document.execCommand("copy");showBanner("✓ Prompt copiado.",true)}
+ });
+ $("#parseAi")?.addEventListener("click",()=>{
+  const parsed=window.TGAWorkoutParser.parseWorkoutText($("#aiResponse").value);
+  if(!parsed.exerciseCount){onboardingMessage="Não reconheci exercícios nessa resposta. Confira se ela segue o formato do prompt.";render();return}
+  setDraftFromParsed(parsed,"ai");
+ });
+ document.querySelectorAll("[data-remove-workout]").forEach(b=>b.addEventListener("click",()=>{syncDraftFromInputs();draftWorkouts.splice(Number(b.dataset.removeWorkout),1);render()}));
+ document.querySelectorAll("[data-remove-ex]").forEach(b=>b.addEventListener("click",()=>{syncDraftFromInputs();const[wi,ei]=b.dataset.removeEx.split(":").map(Number);draftWorkouts[wi].exercises.splice(ei,1);render()}));
+ document.querySelectorAll("[data-add-ex]").forEach(b=>b.addEventListener("click",()=>{syncDraftFromInputs();draftWorkouts[Number(b.dataset.addEx)].exercises.push({name:"",sets_reps:"",rest:"",technique:""});render()}));
+ $("#addWorkout")?.addEventListener("click",()=>{syncDraftFromInputs();const letter="ABCDEF"[draftWorkouts.length];draftWorkouts.push({letter,day:"",focus:"",exercises:[]});manualLetter=letter;render()});
+ document.querySelectorAll("[data-library-group]").forEach(b=>b.addEventListener("click",()=>{syncDraftFromInputs();libraryGroup=b.dataset.libraryGroup;render()}));
+ $("#manualLetter")?.addEventListener("change",e=>manualLetter=e.target.value);
+ document.querySelectorAll("[data-library-ex]").forEach(b=>b.addEventListener("click",()=>{
+  syncDraftFromInputs(); const workout=draftWorkouts.find(w=>w.letter===manualLetter)||draftWorkouts[0];
+  if(!workout.exercises.some(e=>normalizeName(e.name)===normalizeName(b.dataset.libraryEx)))
+   workout.exercises.push({name:b.dataset.libraryEx,sets_reps:"3x10-12",rest:"60s",technique:""});
+  render();
+ }));
+ $("#saveDraft")?.addEventListener("click",saveDraft);
+}
+
+// ===== Easter eggs de nome (sem dicas na interface) =====
+const FAMOUS_NAMES={
+ "neymar":"O menino Ney entrou no modo treino. Hoje tem drible até no descanso.",
+ "gabigol":"Hoje tem gol do Gabigol — e série completa, sem pular.",
+ "cristiano ronaldo":"SIUUU! Disciplina de outro planeta ativada.",
+ "lionel messi":"Calma, precisão e genialidade em cada repetição.",
+ "ronaldo fenomeno":"Fenômeno não treina fofo. Bora buscar esse PR.",
+ "ronaldinho gaucho":"Alegria nas pernas e sorriso no rosto: treino liberado.",
+ "arnold schwarzenegger":"I'll be back — principalmente pra próxima série.",
+ "ronnie coleman":"Yeah buddy! Light weight, baby!",
+ "cbum":"Chris Bumstead mode: pose, controle e constância.",
+ "chris bumstead":"Chris Bumstead mode: pose, controle e constância.",
+ "ramon dino":"Modo Dino ativado. Hoje a academia treme.",
+ "the rock":"Dwayne Johnson mode: sem desculpa, só trabalho.",
+ "dwayne johnson":"The Rock mode: sem desculpa, só trabalho.",
+ "vin diesel":"Família, foco e mais uma série.",
+ "sylvester stallone":"Rocky mode: levanta e continua.",
+ "mike tyson":"Todo mundo tem um plano até a primeira série pesada.",
+ "lebron james":"King James mode: longevidade e trabalho diário.",
+ "michael jordan":"The Last Dance do descanso acabou. Bora treinar.",
+ "usain bolt":"Velocidade máxima entre uma série e outra — sem correr do treino.",
+ "simone biles":"Precisão de campeã em cada movimento.",
+ "rebeca andrade":"Modo Rebeca: força, técnica e medalha no peito.",
+ "marta":"Rainha Marta mode: talento com trabalho pesado.",
+ "pele":"Rei Pelé mode: lenda não falta treino.",
+ "zico":"Galinho mode: classe até na última repetição.",
+ "romario":"Baixinho mode: pouca conversa, muito resultado.",
+ "vini jr":"Vini Jr mode: acelera que hoje tem baile.",
+ "vinicius junior":"Vini Jr mode: acelera que hoje tem baile.",
+ "endrick":"Modo Endrick: juventude, fome e gol.",
+ "joao fonseca":"Modo João Fonseca: saque forte e cabeça fria.",
+ "gustavo kuerten":"Guga mode: leveza, técnica e coração gigante.",
+ "ayrton senna":"Senna mode: foco total, volta perfeita.",
+ "lewis hamilton":"Hamilton mode: precisão em cada curva da série.",
+ "max verstappen":"Verstappen mode: pé embaixo, sem aliviar.",
+ "keanu reeves":"Keanu mode: humildade, foco e constância.",
+ "tom cruise":"Missão impossível? Só se pular o treino.",
+ "will smith":"Modo Will Smith: energia lá em cima.",
+ "beyonce":"Queen B mode: presença, força e performance.",
+ "anitta":"Modo Anitta: preparada pra dominar o treino.",
+ "ludmilla":"Modo Ludmilla: hoje o treino vai ser num outro nível.",
+ "ivete sangalo":"Modo Ivete: energia pra levantar a academia inteira.",
+ "whindersson nunes":"Modo Whindersson: resenha depois, série primeiro.",
+ "casimiro":"Modo Cazé: reação ao vivo a cada PR.",
+ "virginia fonseca":"Modo Virgínia: rotina, constância e resultado.",
+ "maisa":"Modo Maisa: carisma e foco desde cedo.",
+ "xuxa":"Modo Xuxa: todo mundo aquecendo direitinho.",
+ "faustao":"Ô loco, meu! Esse PR aí tá pegando fogo, bicho!",
+ "silvio santos":"Quem quer treinar? Eu quero!",
+ "hulk":"Hulk esmaga — mas com técnica e descanso.",
+ "batman":"Batman mode: treino no escuro, resultado na luz.",
+ "superman":"Superman mode: força com responsabilidade.",
+ "homem aranha":"Sentido aranha apitando: hora da próxima série.",
+ "goku":"Goku mode: sempre dá pra aumentar o nível.",
+ "vegeta":"Vegeta mode: orgulho, intensidade e zero desculpa.",
+ "naruto":"Naruto mode: nunca desiste do treino.",
+ "luffy":"Luffy mode: rumo ao rei dos PRs."
+};
+let easterShownFor="";
+function checkNameEasterEgg(name){
+ const key=normalizeName(name);
+ if(!key||key===easterShownFor)return;
+ if(key==="fernanda bithencourt"){
+  easterShownFor=key; document.body.classList.add("secret-theme");
+  showModal("É o amor da minha vida?",`<div class="secret-rain" aria-hidden="true">${"💖 🌹 🦄 💗 🌹 ✨ 💖 🦄 🌹 💗".repeat(3)}</div><p>Tema especial desbloqueado para você.</p>`);
+  return;
+ }
+ document.body.classList.remove("secret-theme");
+ const message=FAMOUS_NAMES[key];
+ if(!message)return;
+ easterShownFor=key;
+ const pixel=key==="gabigol"?`<div class="pixel-avatar" aria-hidden="true"><span></span></div>`:"";
+ showModal(name,`${pixel}<p>${esc(message)}</p>`);
+}
+
 function renderTabs(){
   const names=["Resumo",...workouts.map(w=>w.letter),"Recordes"];
   $("#tabs").innerHTML=names.map(n=>`<button class="tab ${tab===n?"active":""}" data-tab="${n}" type="button">${n==="Resumo"||n==="Recordes"?n:"Treino "+n}</button>`).join("");
@@ -195,6 +562,11 @@ function weekStrip(){
     return `<div class="day ${done?"done":""} ${prot?"protected":""} ${iso===todayISO()?"today":""}" title="${fmtDate(iso)}${prot?" · descanso de Natal protegido":""}">${prot?"☾":d.getDate()}</div>`;
   }).join("")}</div>`;
 }
+function isRecordWeek(iso){
+ const counts={}; logs.forEach(l=>{const mon=isoOf(mondayOf(l.date));counts[mon]=(counts[mon]||new Set());counts[mon].add(l.date)});
+ const max=Math.max(0,...Object.values(counts).map(x=>x.size));
+ return max>0&&(counts[isoOf(mondayOf(iso))]?.size||0)===max;
+}
 function calendarHTML(){
   if(!calCursor){ const d=new Date(); calCursor={y:d.getFullYear(),m:d.getMonth()}; }
   const first=new Date(calCursor.y,calCursor.m,1);
@@ -206,7 +578,7 @@ function calendarHTML(){
   for(let day=1;day<=daysInMonth;day++){
     const iso=isoOf(new Date(calCursor.y,calCursor.m,day));
     const done=logs.some(l=>l.date===iso), prot=PROTECTED.has(iso)&&!done;
-    cells+=`<button class="day ${done?"done":""} ${prot?"protected":""} ${iso===todayISO()?"today":""} ${iso===selectedDay?"selected":""}" style="animation-delay:${Math.min((startOffset+day)*11,360)}ms" data-day="${iso}" type="button" title="${fmtDate(iso)}">${prot?"☾":day}</button>`;
+    cells+=`<button class="day ${done?"done":""} ${done&&isRecordWeek(iso)?"record-week":""} ${prot?"protected":""} ${iso===todayISO()?"today":""} ${iso===selectedDay?"selected":""}" style="animation-delay:${Math.min((startOffset+day)*11,360)}ms" data-day="${iso}" type="button" title="${fmtDate(iso)}">${prot?"☾":day}</button>`;
   }
   let detail="";
   if(selectedDay){
@@ -228,12 +600,15 @@ function exerciseCard(ex,i){
   const pr=prOf(ex), hist=historyOf(ex);
   return `<article class="ex" style="animation-delay:${Math.min(i*45,360)}ms">
     <h3>${esc(ex.name)}</h3>
-    <div class="meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+esc(ex.technique):""}${ex.rest?" · descanso "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
-    ${pr?`<div class="pr"><span>Recorde</span><b>${pr} kg</b></div>`:""}
+    <div class="meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?" · descanso "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
+    ${bodyMapSVG(musclesForExercise(ex),true)}
+    ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span>♛ Recorde</span><b>${pr} kg</b></button>`:""}
     <div class="row">
-      ${ex.video_url?`<a class="video" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a>`:""}
+      ${ex.video_url?`<a class="video" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button>`:""}
       <button class="ghost" data-register="${esc(ex.name)}" type="button">Registrar série</button>
+      ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
     </div>
+    ${ex.video_url?`<p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:""}
     <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
     ${chartSVG(ex)}
     ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
@@ -242,6 +617,18 @@ function exerciseCard(ex,i){
   </article>`;
 }
 function bindExerciseActions(scope){
+ bindTechniques(scope);
+ scope.querySelectorAll("[data-copy-video]").forEach(btn=>btn.addEventListener("click",async()=>{
+  try{await navigator.clipboard.writeText(btn.dataset.copyVideo);showBanner("✓ Link de execução copiado.",true)}
+  catch(e){showBanner("Copie o link: "+esc(btn.dataset.copyVideo))}
+ }));
+ scope.querySelectorAll("[data-pr]").forEach(btn=>btn.addEventListener("click",()=>{
+  const ex=exercises.find(e=>e.name===btn.dataset.pr); const hist=historyOf(ex);
+  showModal("Recorde · "+ex.name,`<div class="pr"><span>Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
+ }));
+ scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
+  const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(ex) await saveSet(ex,Number(lastLoadFor(ex)),"","1");
+ }));
   scope.querySelectorAll("[data-register]").forEach(btn=>btn.addEventListener("click",()=>{
     const ex=exercises.find(e=>e.name===btn.dataset.register); if(!ex) return;
     const slot=document.getElementById("reg-"+CSS.escape(ex.name));
@@ -254,18 +641,42 @@ function bindExerciseActions(scope){
     slot.querySelector("form").addEventListener("submit",async ev=>{
       ev.preventDefault();
       const f=new FormData(ev.target);
-      const row={date:todayISO(),workout:ex.workout,exercise_name:ex.name,key:ex.key,set_label:String(f.get("label")||"1"),load_kg:Number(f.get("load")),reps:String(f.get("reps")||""),notes:null};
-      if(sb&&user){
-        const {data,error}=await sb.from("logs").insert({user_id:user.id,...row}).select().single();
-        if(error){ showBanner("Erro ao salvar: "+esc(error.message)); return; }
-        logs.push(data);
-      }else{
-        logs.push(row);
-        try{ localStorage.setItem("tga-demo-logs",JSON.stringify(logs)); }catch(e){}
-      }
-      render(); showBanner(`✓ Série registrada: ${esc(ex.name)} · ${row.load_kg} kg.`,true);
+      await saveSet(ex,Number(f.get("load")),String(f.get("reps")||""),String(f.get("label")||"1"));
     });
   }));
+}
+
+async function saveSet(ex,load,reps,label,force=false){
+  if(!Number.isFinite(load)||load<0){showBanner("Informe uma carga válida.");return}
+  if(!force&&load>mutantThreshold(ex)){
+    showModal("Carga de mutante?",`<p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
+      `<button class="primary" id="mutantConfirm" type="button">Registrar mesmo assim</button>`);
+    $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true)});
+    return;
+  }
+  const previousPR=prOf(ex);
+  const row={date:todayISO(),workout:ex.workout,exercise_name:ex.name,key:ex.key,set_label:label||"1",load_kg:load,reps:reps||"",notes:null};
+  if(sb&&user){
+    const {data,error}=await sb.from("logs").insert({user_id:user.id,...row}).select().single();
+    if(error){showBanner("Erro ao salvar: "+esc(error.message));return}
+    logs.push(data);
+  }else if(!sb){
+    logs.push(row); saveLocalData();
+  }else{showBanner("Entre com Google para registrar na sua conta.");return}
+  render();
+  if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span>${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
+  else showBanner(`✓ Série registrada: ${esc(ex.name)} · ${load} kg.`,true);
+}
+function streakPhrase(){
+ const name=profile.display_name&&profile.display_name!=="Seu nome"?profile.display_name.split(" ")[0]:"";
+ const phrases=[
+  "A ofensiva gosta de constância, não de perfeição.",
+  "Um treino de cada vez. O calendário está de olho.",
+  "Semana boa é semana com movimento registrado.",
+  "Descanso planejado também faz parte do jogo."
+ ];
+ const base=phrases[new Date().getDate()%phrases.length];
+ return (name?name+", ":"")+base;
 }
 function renderResumo(){
   const nx=nextWorkout();
@@ -273,7 +684,7 @@ function renderResumo(){
     <div class="hero">
       <div class="kicker">Próximo treino · ${esc(nx.day)}</div>
       <h1>Treino ${esc(nx.letter)}</h1>
-      <p>${esc(nx.focus)}</p>
+      <p>${esc(nx.focus)}</p>${bodyMapSVG(musclesForWorkout(nx.letter),true)}
       <div class="metrics">
         <div class="metric"><b data-count="${exerciseCountInWeek(todayISO())}">0</b><span>exercícios na semana</span></div>
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
@@ -281,7 +692,7 @@ function renderResumo(){
       </div>
     </div>
     <div class="card"><h2>Esta semana</h2>${weekStrip()}
-      <p class="small muted">25 a 27 de dezembro protegidos: sem cobrança e sem quebrar a sequência. Volta segunda, 28/12.</p></div>
+      <p class="small muted">${esc(streakPhrase())}</p></div>
     ${calendarHTML()}
     <div class="card"><h2>Buscar exercício</h2>
       <input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}">
@@ -299,7 +710,7 @@ function renderWorkout(letter){
   const w=workouts.find(x=>x.letter===letter);
   const list=exercises.filter(e=>e.workout===letter).sort((a,b)=>a.position-b.position);
   return `<section class="view">
-    <div class="hero"><div class="kicker">${esc(w.day)}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p></div>
+    <div class="hero"><div class="kicker">${esc(w.day||"Seu treino")}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p>${bodyMapSVG(musclesForWorkout(letter))}</div>
     ${list.map((ex,i)=>exerciseCard(ex,i)).join("")}
   </section>`;
 }
@@ -311,6 +722,11 @@ function renderRecordes(){
   </section>`;
 }
 function render(){
+  const needsOnboarding=!exercises.length;
+  $("#tabs").hidden=needsOnboarding;
+  if(needsOnboarding){
+    $("#app").innerHTML=onboardingHTML(); bindOnboarding(); return;
+  }
   renderTabs();
   const app=$("#app");
   const names=["Resumo",...workouts.map(w=>w.letter),"Recordes"];
@@ -333,14 +749,32 @@ function render(){
 }
 
 // Timer
-let timerSecs=60, timerLeft=60, timerId=null;
+let timerSecs=60, timerLeft=60, timerId=null, wakeLock=null;
+let timerSettings={beep:false,awake:true}; try{timerSettings={...timerSettings,...JSON.parse(localStorage.getItem("tga-timer-settings")||"{}")}}catch(e){}
 function drawTimer(){
   const m=String(Math.floor(timerLeft/60)).padStart(2,"0"), s=String(timerLeft%60).padStart(2,"0");
   $("#timerDisplay").textContent=`${m}:${s}`;
   $("#timerToggle").textContent=timerId?"Pausar":(timerLeft<timerSecs&&timerLeft>0?"Continuar":"Iniciar");
 }
 function stopTimer(){ if(timerId){clearInterval(timerId);timerId=null;} drawTimer(); }
+async function requestWake(){
+ if(!timerSettings.awake||!navigator.wakeLock)return;
+ try{wakeLock=await navigator.wakeLock.request("screen")}catch(e){}
+}
+function releaseWake(){try{wakeLock?.release()}catch(e){} wakeLock=null}
+function beep(){
+ if(!timerSettings.beep)return;
+ try{const ctx=new (window.AudioContext||window.webkitAudioContext)();const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=880;g.gain.value=.12;o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.35)}catch(e){}
+}
 function bindTimer(){
+ const settings=document.createElement("div"); settings.className="timer-settings";
+ settings.innerHTML=`<label><input id="timerBeep" type="checkbox" ${timerSettings.beep?"checked":""}> Bip ao terminar</label><label><input id="timerAwake" type="checkbox" ${timerSettings.awake?"checked":""}> Manter tela acesa</label>`;
+ document.querySelector(".sheet-card").appendChild(settings);
+ settings.addEventListener("change",()=>{
+  timerSettings={beep:$("#timerBeep").checked,awake:$("#timerAwake").checked};
+  try{localStorage.setItem("tga-timer-settings",JSON.stringify(timerSettings))}catch(e){}
+  if(timerId&&timerSettings.awake)requestWake(); if(!timerSettings.awake)releaseWake();
+ });
   $("#timerBtn").addEventListener("click",()=>{const s=$("#timerSheet");s.classList.remove("closing");s.hidden=false;drawTimer();});
   $("#timerClose").addEventListener("click",()=>{
     const s=$("#timerSheet");
@@ -354,12 +788,13 @@ function bindTimer(){
     $("#timerDisplay").classList.remove("done");drawTimer();
   }));
   $("#timerToggle").addEventListener("click",()=>{
-    if(timerId){stopTimer();return;}
+    if(timerId){stopTimer();releaseWake();return;}
     if(timerLeft<=0) timerLeft=timerSecs;
+    requestWake();
     timerId=setInterval(()=>{
       timerLeft--; drawTimer();
       const d=$("#timerDisplay"); d.classList.add("tick"); setTimeout(()=>d.classList.remove("tick"),180);
-      if(timerLeft<=0){ stopTimer(); d.classList.add("done"); if(navigator.vibrate) navigator.vibrate([200,100,200]); }
+      if(timerLeft<=0){ stopTimer(); releaseWake(); d.classList.add("done"); document.body.classList.add("timer-flash"); setTimeout(()=>document.body.classList.remove("timer-flash"),1400); beep(); if(navigator.vibrate) navigator.vibrate([200,100,200]); }
     },1000);
     drawTimer();
   });
@@ -383,6 +818,7 @@ async function bindAuth(){
     const was=user; user=session?session.user:null;
     btn.textContent=user?"Sair":"Entrar com Google";
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
+    if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};renderProfileHead();render(); }
   });
 }
 
@@ -396,17 +832,10 @@ async function bindAuth(){
   renderProfileHead();
   bindTimer();
   try{
-    await loadSeed();
     await bindAuth();
     if(sb && user){ await loadProfile(); await loadFromSupabase(); }
-    else{
-      if(sb && !user) showBanner("Entre com Google para ver e registrar <b>seu</b> treino. Enquanto isso, esta é uma prévia com os dados de exemplo.");
-      if(!sb) showBanner("Modo demo local (sem Supabase configurado): visual e funções para julgar no celular. Veja o README para publicar com login.");
-      try{
-        const saved=JSON.parse(localStorage.getItem("tga-demo-logs")||"null");
-        if(!sb && saved && saved.length>=logs.length) logs=saved;
-      }catch(e){}
-    }
+    else if(!sb){ loadLocalData(); if(exercises.length) showBanner("Modo demo local: seu treino fica salvo neste aparelho."); }
+    else { exercises=[]; logs=[]; workouts=[]; }
   }catch(err){
     showBanner("Erro ao carregar: "+esc(err.message||err));
   }
