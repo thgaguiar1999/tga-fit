@@ -1006,11 +1006,15 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 @media (max-width:360px){.login-row button{flex:1 1 100%}.login-code{font-size:23px;letter-spacing:.28em}}
 
 /* Pareamento de login: código do app aprovado no Safari */
-.pair-steps{margin:8px 0 12px}
-.pair-code-box{text-align:center;border:1px dashed var(--cobalt);border-radius:16px;padding:16px 12px;margin:10px 0;background:var(--surface)}
-.pair-code{font-size:44px;font-weight:900;letter-spacing:.18em;padding-left:.18em;line-height:1.1;color:var(--ink);word-break:keep-all;white-space:nowrap}
+.pair-simple{text-align:center;padding:6px 0 2px}
+.pair-mode{margin:4px 0 16px;color:var(--muted);font-size:16px}
+.pair-status{text-align:center;min-height:1.4em}
+.pair-first{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.pair-first p{margin:0 0 10px;color:var(--muted);font-size:14px}
+.pair-code-box{text-align:center;border:1px dashed var(--cobalt);border-radius:16px;padding:20px 12px 16px;margin:14px 0 4px;background:var(--surface)}
+.pair-code{font-size:52px;font-weight:900;letter-spacing:.16em;padding-left:.16em;line-height:1.1;color:var(--ink);word-break:keep-all;white-space:nowrap}
 .pair-open{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;margin-top:12px}
 .pair-approve-input{text-transform:uppercase}
 .login-details summary{cursor:pointer;font-weight:750;font-size:16px;min-height:28px}
 .login-details[open] summary{margin-bottom:8px}
-@media (max-width:360px){.pair-code{font-size:36px;letter-spacing:.12em;padding-left:.12em}}
+@media (max-width:360px){.pair-code{font-size:42px;letter-spacing:.1em;padding-left:.1em}}
