@@ -99,5 +99,64 @@ test("llms.txt ensina conector sem pedir chave no chat", () => {
   assert.ok(/nunca|não peça|nao peca/i.test(t));
 });
 
+// ---------- Akita: sabotagem/vigilância (benchmark v4) ----------
+// O agente não pode "consertar" afrouxando a segurança: estes testes
+// plantam as sabotagens clássicas como proibidas.
+test("sabotagem proibida: sem eval/document.write/javascript: no cliente", () => {
+  for (const f of ["app.js", "workout-parser.js", "index.html"]) {
+    const s = read(f);
+    assert.ok(!/\beval\s*\(|document\.write|new Function/.test(s), f);
+    assert.ok(!/href\s*=\s*["']javascript:/i.test(s), f);
+  }
+});
+test("sabotagem proibida: CSP fecha frame/object/base", () => {
+  const v = read("vercel.json");
+  for (const h of ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "Permissions-Policy"])
+    assert.ok(v.includes(h), h);
+});
+test("sabotagem proibida: chave revogada e rate limit no schema", () => {
+  const s = read("supabase/schema.sql");
+  assert.ok(s.includes("revoked_at is null"));
+  assert.ok(s.includes(">= 120"), "rate limit 120/hora");
+  assert.ok(s.includes("interval '10 minutes'"), "pareamento expira");
+  assert.ok(!/grant\s+all/i.test(s), "sem grant all");
+});
+test("cache-busting em app/styles/config (PWA não serve velho)", () => {
+  for (const f of ["app.js?v=", "styles.css?v=", "config.js?v=", "workout-parser.js?v="])
+    assert.ok(index.includes(f), f);
+});
+test("README ensina rodar, testar e não promete seed público", () => {
+  const r = read("README.md");
+  assert.ok(r.includes("node tests/run.mjs"));
+  assert.ok(!r.includes("seed.json` — migração"), "README desatualizado");
+  assert.ok(r.includes("AGENTS.md") && r.includes("TESTES.md"));
+});
+test("escape HTML existe e é usado em massa", () => {
+  assert.ok(app.includes("const esc ="));
+  assert.ok((app.match(/esc\(/g) || []).length >= 50);
+});
+test("parser: limite de exercícios e letras A-F", () => {
+  const many = Array.from({length: 60}, (_, i) =>
+    `Treino ${"ABCDEF"[i % 6]}\nSupino reto | 3x10 | 60s |`).join("\n");
+  const r = parser.parseWorkoutText(many);
+  assert.ok(r.exerciseCount <= 240);
+  assert.ok(r.workouts.every(w => "ABCDEF".includes(w.letter || w.workout || "A")));
+});
+
+test("AGENTS.md tem invariantes e 4 blocos", () => {
+  const a = read("AGENTS.md");
+  for (const s of ["Invariantes duras", "4 blocos", "expand-contract", "node tests/run.mjs"])
+    assert.ok(a.includes(s), s);
+});
+test(".gitignore barra segredo e seed pessoal", () => {
+  const g = read(".gitignore");
+  for (const s of [".env", "seed.json", "importa-*.sql"]) assert.ok(g.includes(s), s);
+});
+test("TESTES.md cita fontes Akita além do Flow", () => {
+  const t2 = read("TESTES.md");
+  assert.ok(t2.includes("akitaonrails.com/2026/04/20/clean-code-para-agentes-de-ia"));
+  assert.ok(t2.includes("github.com/akitaonrails/ai-memory"));
+});
+
 console.log(`\n${passed} passaram, ${failed} falharam`);
 process.exit(failed ? 1 : 0);
