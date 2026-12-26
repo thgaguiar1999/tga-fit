@@ -930,3 +930,14 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 @media (prefers-reduced-motion:reduce){.set-square{transition:none}}
 
 .detail-view .video-row{margin-top:12px}
+
+/* Exportar progresso (PDF pro personal) */
+.export-progress-btn{width:100%;margin-top:14px;min-height:48px}
+.export-progress-hint{margin:8px 0 0;text-align:center}
+.export-periods .chip{min-height:44px}
+.export-preview{display:grid;gap:3px;margin-top:14px;padding:13px 14px;border:1px solid var(--line);
+  border-radius:14px;background:var(--bg);animation:export-preview-in 320ms cubic-bezier(.32,.72,0,1) both}
+.export-preview span{color:var(--muted);font-size:.92rem;overflow-wrap:break-word}
+@keyframes export-preview-in{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+#exportShare:disabled,#exportDownload:disabled{opacity:.45}
+@media (prefers-reduced-motion:reduce){.export-preview{animation:none}}
