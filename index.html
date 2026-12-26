@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101319">
+<title>TGA Fit — Dashboard de treino</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="brand">TGA <span>Fit</span></div>
+    <div class="sub">Dashboard de treino · v3.0</div>
+  </div>
+  <div class="top-actions">
+    <button id="timerBtn" class="ghost" type="button">Timer</button>
+    <button id="authBtn" class="ghost" type="button">Entrar</button>
+  </div>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<nav id="tabs" class="tabs" aria-label="Abas"></nav>
+<main id="app" class="app" aria-live="polite"></main>
+
+<footer>Designed by Thiago Gomes</footer>
+
+<div id="timerSheet" class="sheet" hidden>
+  <div class="sheet-card">
+    <h2>Descanso</h2>
+    <div id="timerDisplay" class="timer-display">01:00</div>
+    <div class="row">
+      <button data-secs="45" class="chip">45s</button>
+      <button data-secs="60" class="chip">60s</button>
+      <button data-secs="90" class="chip">90s</button>
+      <button data-secs="120" class="chip">2min</button>
+    </div>
+    <div class="row">
+      <button id="timerToggle" class="primary">Iniciar</button>
+      <button id="timerClose" class="ghost dark">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

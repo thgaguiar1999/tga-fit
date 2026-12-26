@@ -1,0 +1,90 @@
+# TGA Fit off-Muse — v1 (v3.0)
+
+Dashboard de treino fora do Muse: **um link único, login com Google, cada
+pessoa enxerga só o próprio treino**. App estático (HTML/CSS/JS puro, sem
+build) na Vercel + banco/login no Supabase, os dois no plano grátis.
+
+Decisões do Thiago (2026-12-26): migrar só ele primeiro; login com Google;
+Vercel Hobby + Supabase Free; registro pelo chat com o mlk doido continua em
+paralelo (o dashboard do Muse segue como espelho).
+
+Sem configurar nada, o app abre em **modo demo local** com os dados do
+`seed.json` (50 exercícios e 202 registros exportados do dashboard atual) —
+dá pra julgar o visual no celular antes de criar conta em qualquer lugar.
+
+## Passo a passo (você faz as contas; ninguém loga por você)
+
+### 1. Supabase (banco + login) — grátis
+1. Crie conta em supabase.com e um **New project** (plano Free, região
+   South America/São Paulo se aparecer).
+2. No projeto: **SQL Editor → New query**, cole o conteúdo inteiro de
+   `supabase/schema.sql` e clique **Run**. Isso cria as tabelas
+   `profiles`, `exercises` e `logs` com isolamento por usuário (RLS).
+3. **Authentication → Providers → Google**: ative. Ele pede um Client ID e
+   Client Secret do Google (passo 2 abaixo). Deixe a tela aberta: copie a
+   **Callback URL** que o Supabase mostra
+   (`https://SEU-PROJETO.supabase.co/auth/v1/callback`).
+4. **Project Settings → API**: copie a **Project URL** e a chave
+   **anon public**. São esses dois valores que vão no `config.js`.
+
+### 2. Google (login) — grátis
+1. Em console.cloud.google.com, crie um projeto (ex.: "TGA Fit").
+2. **APIs e serviços → Tela de consentimento OAuth**: tipo Externo, nome do
+   app "TGA Fit", seu e-mail nos campos pedidos. Salve.
+3. **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da
+   Web**. Em **URIs de redirecionamento autorizados**, cole a Callback URL
+   do Supabase (passo 1.3).
+4. Copie o **Client ID** e o **Client Secret** e cole na tela do Google no
+   Supabase (passo 1.3). Salve.
+
+### 3. Configurar o app
+Edite `config.js` e troque os dois placeholders:
+```js
+window.TGA_CONFIG = {
+  SUPABASE_URL: "https://SEU-PROJETO.supabase.co",
+  SUPABASE_ANON_KEY: "sua-chave-anon-public"
+};
+```
+A chave anon é pública por desenho: quem protege os dados é o RLS do banco
+(cada linha tem dono; sem login, ninguém lê nada).
+
+### 4. Vercel (publicar o link) — grátis
+1. Crie conta em vercel.com (pode entrar com o GitHub ou e-mail).
+2. **Add New → Project** e suba esta pasta: arrastando os arquivos ou
+   conectando um repositório Git com esta pasta. Sem framework, sem build:
+   é site estático, **Deploy** direto.
+3. Copie o endereço publicado (ex.: `https://tga-fit.vercel.app`).
+
+### 5. Amarrar os redirects
+1. No Supabase: **Authentication → URL Configuration**:
+   - **Site URL**: o endereço da Vercel.
+   - **Redirect URLs**: adicione o mesmo endereço (e
+     `http://localhost:8000` se for testar local).
+2. Abra o link da Vercel no celular → **Entrar com Google** → na primeira
+   entrada, toque em **Importar meu treino** (sobe os 50 exercícios e 202
+   registros do `seed.json` pra sua conta, só se estiver vazia).
+3. Toque no círculo de foto no canto superior esquerdo pra trocar a foto
+   (galeria) e no nome pra editar. Nome e foto vêm do Google na primeira
+   entrada e ficam salvos na sua conta.
+
+## Arquivos
+- `index.html`, `styles.css`, `app.js` — o app.
+- `config.js` / `config.js.example` — URL e chave pública do Supabase.
+- `seed.json` — seus 50 exercícios e 202 registros exportados do Muse.
+- `supabase/schema.sql` — tabelas + RLS (isolamento por usuário).
+
+## Poréns do plano grátis (honesto)
+- O Supabase Free **pausa o projeto após ~1 semana sem uso**; abrir o app
+  acorda, mas pode demorar. Sem backup automático: guarde o `seed.json` e
+  peça exportações ao mlk doido de tempos em tempos.
+- A Vercel Hobby é **só pra uso pessoal/não comercial**. Quando o TGA virar
+  produto, migra pros planos pagos sem refazer o app.
+- A foto de perfil fica como imagem comprimida (320×320) no banco — simples
+  e suficiente pra v1; vira Storage quando tiver muita gente.
+
+## Rodar local (demo)
+```bash
+cd tga-fit-off-muse
+python3 -m http.server 8000
+# abra http://localhost:8000
+```

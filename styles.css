@@ -1,0 +1,222 @@
+:root{
+  --bg:#f5f6f8; --surface:#fff; --ink:#101319; --muted:#5b6472; --line:#e2e6ee;
+  --cobalt:#2447d6; --cobalt-soft:#e7ecff; --gold:#d4af37; --shadow:0 10px 30px rgba(16,19,25,.08);
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0b0d10;--surface:#151922;--ink:#f2f4f8;--muted:#9aa5b5;--line:#242b38;--cobalt:#7d9bff;--cobalt-soft:#1b2440;--shadow:0 10px 30px rgba(0,0,0,.35)}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.top{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 16px;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.brand{font-size:24px;font-weight:900;letter-spacing:-.5px}.brand span{color:var(--cobalt)}
+.sub{color:var(--muted);font-size:12px;margin-top:2px}
+.top-actions{display:flex;gap:8px}
+.ghost{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:8px 13px;font-weight:700}
+.ghost.dark{color:var(--ink)}
+.banner{margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:var(--cobalt-soft);border:1px solid var(--line);font-size:14px;line-height:1.45}
+.banner button{margin-left:8px}
+.tabs{position:sticky;top:65px;z-index:19;display:flex;gap:8px;overflow-x:auto;padding:12px 16px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(14px);scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:9px 15px;font-weight:800;transition:transform .18s ease,background .18s ease,color .18s ease}
+.tab:active{transform:scale(.96)}
+.tab.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.app{max-width:760px;margin:0 auto;padding:6px 16px 34px}
+.view{animation:rise .34s cubic-bezier(.2,.9,.25,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.hero{position:relative;overflow:hidden;background:#101319;color:#fff;border-radius:24px;padding:24px;box-shadow:var(--shadow)}
+.hero::after{content:"";position:absolute;inset:-40% -20% auto auto;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(36,71,214,.75),transparent 68%);filter:blur(8px)}
+.hero>*{position:relative;z-index:1}
+.hero .kicker{color:#b9c6ff;font-weight:800;text-transform:uppercase;letter-spacing:.12em;font-size:11px}
+.hero h1{margin:8px 0 4px;font-size:42px;line-height:1;letter-spacing:-1px}
+.hero p{color:#c7cedb;margin:6px 0 0;line-height:1.45}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:18px}
+.metric{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:13px}
+.metric b{display:block;font-size:28px;line-height:1}.metric span{color:#c7cedb;font-size:12px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:17px;margin-top:14px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 10px;font-size:18px;letter-spacing:-.3px}
+.muted{color:var(--muted)} .small{font-size:13px;line-height:1.5}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
+.day{aspect-ratio:1;border-radius:13px;border:1px solid var(--line);display:grid;place-items:center;font-weight:800;background:var(--bg);white-space:nowrap}
+.day.done{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.day.today{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--cobalt)}
+.day.protected{color:var(--cobalt);background:var(--cobalt-soft)}
+.cal-head{display:flex;justify-content:space-between;align-items:center}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:10px}
+.cal .dow{text-align:center;color:var(--muted);font-size:11px;font-weight:800}
+.cal button.day{padding:0;color:var(--ink)}
+.cal button.day.done{color:#fff}
+.cal button.day.empty{visibility:hidden}
+.ex{border:1px solid var(--line);border-radius:18px;padding:15px;margin-top:11px;background:var(--surface);animation:rise .3s both}
+.ex h3{margin:0;font-size:16px;line-height:1.3}
+.meta{color:var(--muted);font-size:13px;line-height:1.55;margin-top:6px}
+.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.primary{background:var(--cobalt);color:#fff;border:0;border-radius:999px;padding:10px 16px;font-weight:850;transition:transform .15s ease}
+.primary:active{transform:scale(.96)}
+.video{display:inline-block;text-decoration:none;background:var(--cobalt-soft);color:var(--cobalt);border-radius:999px;padding:9px 14px;font-weight:850}
+details{margin-top:11px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:800;color:var(--cobalt)}
+.logline{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+.logline:last-child{border-bottom:0}
+.nowrap{white-space:nowrap}
+.pr{background:#000;color:var(--gold);border-radius:16px;padding:14px 16px;margin-top:11px;display:flex;justify-content:space-between;gap:14px;align-items:center}
+.pr b{font-size:20px;white-space:nowrap}
+.search{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:13px 16px;font-size:16px;outline:none}
+.search:focus{border-color:var(--cobalt);box-shadow:0 0 0 3px var(--cobalt-soft)}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:11px}
+.form input{width:100%;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:13px;padding:11px;font-size:16px}
+.sheet{position:fixed;inset:0;z-index:50;background:rgba(5,7,12,.55);display:grid;place-items:end center;padding:16px}
+.sheet[hidden]{display:none}
+.sheet-card{width:min(460px,100%);background:var(--surface);color:var(--ink);border-radius:24px;padding:22px;box-shadow:var(--shadow);animation:rise .25s both}
+.timer-display{font-size:64px;font-weight:900;text-align:center;letter-spacing:-2px;color:var(--cobalt);margin:10px 0}
+.chip{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 14px;font-weight:800}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:8px 16px 30px}
+svg.chart{width:100%;height:150px;display:block}
+@media(max-width:430px){.hero h1{font-size:36px}.metrics{gap:8px}.metric b{font-size:24px}.form{grid-template-columns:1fr 1fr}}
+.profile-head{display:flex;align-items:center;gap:11px;min-width:0}
+.avatar{position:relative;flex:0 0 auto;width:52px;height:52px;border-radius:50%;border:2px solid var(--cobalt);background:var(--cobalt-soft);color:var(--cobalt);font-weight:900;font-size:17px;display:grid;place-items:center;padding:0;overflow:visible;transition:transform .15s ease}
+.avatar:active{transform:scale(.94)}
+.avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%;display:block}
+.avatar-plus{position:absolute;right:-3px;bottom:-3px;width:19px;height:19px;border-radius:50%;background:var(--cobalt);color:#fff;font-size:14px;line-height:19px;text-align:center;border:2px solid var(--bg)}
+.profile-text{min-width:0}
+.profile-name{border:0;background:none;color:var(--ink);font-weight:900;font-size:17px;padding:0;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+
+/* ============================================================
+   MOTION SYSTEM — agente de motion (LottieFiles motion-design, MIT)
+   Personalidade: Premium (elegante, 350-600ms nas grandes,
+   cubic-bezier(.4,0,.2,1), sem overshoot exagerado) + energia
+   nos micro-momentos ("esse é o futuro", sem poluição).
+   Alvo emocional: elegância confiante. Hero = hero/números;
+   apoio = cards/calendário; ambiente = halo cobalto respirando.
+   Só transform/opacity. Stagger total sempre < 500ms.
+   ============================================================ */
+:root{
+  --ease-premium:cubic-bezier(.4,0,.2,1);      /* assinatura, 80% do app */
+  --ease-enter:cubic-bezier(.05,.7,.1,1);      /* MD3 emphasized: entrada desacelera */
+  --ease-exit:cubic-bezier(.3,0,1,1);          /* saída acelera */
+  --ease-settle:cubic-bezier(.22,1.18,.36,1);  /* overshoot mínimo: só sucesso/pop */
+  --dur-quick:140ms; --dur-standard:320ms; --dur-slow:520ms;
+}
+@keyframes view-in{from{opacity:0;transform:translateY(16px) scale(.995)}to{opacity:1;transform:none}}
+@keyframes view-in-r{from{opacity:0;transform:translateX(26px)}to{opacity:1;transform:none}}
+@keyframes view-in-l{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+.view{animation:view-in var(--dur-slow) var(--ease-enter) both}
+.view[data-dir="1"]{animation:view-in-r 460ms var(--ease-enter) both}
+.view[data-dir="-1"]{animation:view-in-l 460ms var(--ease-enter) both}
+
+/* Hero: cascata dramática contida (stagger 60ms, orçamento 300ms) + ambiente */
+@keyframes hero-item{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+.hero .kicker{animation:hero-item 480ms var(--ease-enter) 40ms both}
+.hero h1{animation:hero-item 560ms var(--ease-enter) 100ms both}
+.hero p{animation:hero-item 520ms var(--ease-enter) 160ms both}
+.hero .metrics{animation:hero-item 560ms var(--ease-enter) 220ms both}
+.metric{transition:transform var(--dur-standard) var(--ease-premium),background var(--dur-standard) var(--ease-premium)}
+.metric:active{transform:scale(.97)}
+@keyframes halo-breathe{0%,100%{transform:translate(0,0) scale(1);opacity:.85}50%{transform:translate(-26px,18px) scale(1.14);opacity:1}}
+.hero::after{animation:halo-breathe 9s cubic-bezier(.37,0,.63,1) infinite}
+@keyframes beam{0%{transform:translateX(-130%) skewX(-18deg);opacity:0}18%{opacity:.5}42%,100%{transform:translateX(240%) skewX(-18deg);opacity:0}}
+.hero::before{content:"";position:absolute;top:0;bottom:0;width:34%;background:linear-gradient(90deg,transparent,rgba(125,155,255,.16),transparent);animation:beam 7s var(--ease-premium) 1.2s infinite;pointer-events:none}
+
+/* Cards da tela em cascata padrão (60ms, teto ~360ms) */
+.view>.card{animation:hero-item 460ms var(--ease-enter) both}
+.view>.card:nth-of-type(2){animation-delay:120ms}
+.view>.card:nth-of-type(3){animation-delay:180ms}
+.view>.card:nth-of-type(4){animation-delay:240ms}
+.view>.card:nth-of-type(n+5){animation-delay:300ms}
+
+/* Semana + calendário: onda micro (células entram em sequência) */
+@keyframes cell-in{from{opacity:0;transform:translateY(8px) scale(.86)}to{opacity:1;transform:none}}
+.week .day{animation:cell-in 380ms var(--ease-enter) both}
+.week .day:nth-child(2){animation-delay:40ms}.week .day:nth-child(3){animation-delay:80ms}
+.week .day:nth-child(4){animation-delay:120ms}.week .day:nth-child(5){animation-delay:160ms}
+.week .day:nth-child(6){animation-delay:200ms}.week .day:nth-child(7){animation-delay:240ms}
+.cal .day{animation:cell-in 360ms var(--ease-enter) both;transition:transform var(--dur-quick) var(--ease-premium),box-shadow var(--dur-standard) var(--ease-premium)}
+.cal button.day:active{transform:scale(.9)}
+.cal .day.selected{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--cobalt);transform:scale(1.06)}
+.day.today{animation:cell-in 380ms var(--ease-enter) both,today-pulse 2.6s cubic-bezier(.37,0,.63,1) 600ms infinite}
+@keyframes today-pulse{0%,100%{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--cobalt)}50%{box-shadow:0 0 0 2px var(--bg),0 0 0 7px color-mix(in srgb,var(--cobalt) 45%,transparent)}}
+.cal-head h2{transition:opacity var(--dur-standard) var(--ease-premium)}
+
+/* Exercícios: entrada premium + elevação sutil */
+.ex{animation:hero-item 440ms var(--ease-enter) both;transition:transform var(--dur-standard) var(--ease-premium),box-shadow var(--dur-standard) var(--ease-premium)}
+@media(hover:hover){.ex:hover{transform:translateY(-3px);box-shadow:0 16px 38px rgba(16,19,25,.13)}}
+.pr{position:relative;overflow:hidden;animation:hero-item 420ms var(--ease-enter) both}
+@keyframes pr-shine{0%{transform:translateX(-140%) skewX(-16deg)}55%,100%{transform:translateX(280%) skewX(-16deg)}}
+.pr::after{content:"";position:absolute;top:0;bottom:0;width:26%;background:linear-gradient(90deg,transparent,rgba(212,175,55,.22),transparent);animation:pr-shine 5.5s var(--ease-premium) 900ms infinite;pointer-events:none}
+
+/* Botões: antecipação rápida, assentamento suave (press <150ms, settle ~240ms) */
+.primary,.video,.ghost,.chip,.tab{transition:transform 240ms var(--ease-settle),background var(--dur-standard) var(--ease-premium),color var(--dur-standard) var(--ease-premium),border-color var(--dur-standard) var(--ease-premium),box-shadow var(--dur-standard) var(--ease-premium)}
+.primary:active,.video:active,.ghost:active,.chip:active{transform:scale(.955);transition-duration:110ms}
+.video::before{content:"▶ ";display:inline-block;transition:transform var(--dur-standard) var(--ease-premium)}
+.video:active::before{transform:translateX(3px)}
+.tab{transition:transform 240ms var(--ease-settle),background 300ms var(--ease-premium),color 300ms var(--ease-premium),border-color 300ms var(--ease-premium)}
+.tab.active{transform:scale(1.045)}
+.tab:active{transform:scale(.94);transition-duration:110ms}
+
+/* Detalhe/histórico: chevron gira, linhas deslizam em cascata curta */
+details summary{list-style:none;display:flex;align-items:center;gap:7px}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"›";display:inline-block;font-size:19px;line-height:1;transition:transform 280ms var(--ease-premium)}
+details[open] summary::after{transform:rotate(90deg)}
+details[open] .logline{animation:hero-item 340ms var(--ease-enter) both}
+details[open] .logline:nth-child(2){animation-delay:35ms}
+details[open] .logline:nth-child(3){animation-delay:70ms}
+details[open] .logline:nth-child(4){animation-delay:105ms}
+details[open] .logline:nth-child(n+5){animation-delay:140ms}
+
+/* Gráfico se desenha (900ms premium) + pontos surgem */
+.chart .chart-line{stroke-dasharray:1;stroke-dashoffset:1;animation:chart-draw 900ms var(--ease-premium) 150ms forwards}
+@keyframes chart-draw{to{stroke-dashoffset:0}}
+.chart .chart-area{opacity:0;animation:chart-fade 700ms var(--ease-premium) 650ms forwards}
+@keyframes chart-fade{to{opacity:1}}
+.chart circle{transform-origin:center;transform-box:fill-box;animation:dot-pop 380ms var(--ease-settle) both}
+@keyframes dot-pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+
+/* Formulário de registro + busca */
+.form{animation:hero-item 380ms var(--ease-enter) both}
+.form input{transition:border-color var(--dur-standard) var(--ease-premium),box-shadow var(--dur-standard) var(--ease-premium),transform var(--dur-standard) var(--ease-premium)}
+.form input:focus{border-color:var(--cobalt);box-shadow:0 0 0 3px var(--cobalt-soft);outline:none}
+.search{transition:border-color var(--dur-standard) var(--ease-premium),box-shadow var(--dur-standard) var(--ease-premium)}
+#searchResults .ex{animation-duration:380ms}
+
+/* Banner + confirmação de série (pop de sucesso, overshoot mínimo) */
+@keyframes banner-in{from{opacity:0;transform:translateY(-12px) scale(.985)}to{opacity:1;transform:none}}
+.banner{animation:banner-in 420ms var(--ease-enter) both}
+.banner.success{animation:success-pop 460ms var(--ease-settle) both;border-color:var(--cobalt)}
+@keyframes success-pop{0%{opacity:0;transform:translateY(-10px) scale(.96)}60%{opacity:1;transform:scale(1.015)}100%{opacity:1;transform:scale(1)}}
+
+/* Timer: folha sobe (entrada > saída), fundo esmaece, dígitos pulsam */
+@keyframes sheet-in{from{opacity:0;transform:translateY(46px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes sheet-out{to{opacity:0;transform:translateY(38px) scale(.99)}}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}
+@keyframes fade-out{to{opacity:0}}
+.sheet{animation:fade-in 260ms var(--ease-premium) both}
+.sheet-card{animation:sheet-in 420ms var(--ease-enter) both}
+.sheet.closing{animation:fade-out 220ms var(--ease-exit) both}
+.sheet.closing .sheet-card{animation:sheet-out 220ms var(--ease-exit) both}
+.timer-display{transition:transform 180ms var(--ease-premium),color var(--dur-standard) var(--ease-premium)}
+.timer-display.tick{transform:scale(1.035)}
+.timer-display.done{animation:timer-done 700ms var(--ease-settle) 2}
+@keyframes timer-done{0%,100%{transform:scale(1)}40%{transform:scale(1.09)}}
+.chip.active{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
+
+/* Foto de perfil: anel respira no toque, foto entra com zoom suave, selo surge */
+.avatar{transition:transform 240ms var(--ease-settle),box-shadow var(--dur-standard) var(--ease-premium)}
+.avatar:active{transform:scale(.93);transition-duration:110ms;box-shadow:0 0 0 6px var(--cobalt-soft)}
+@keyframes avatar-in{from{opacity:0;transform:scale(1.16)}to{opacity:1;transform:scale(1)}}
+.avatar img{animation:avatar-in 520ms var(--ease-enter) both}
+@keyframes badge-pop{from{opacity:0;transform:scale(0)}to{opacity:1;transform:scale(1)}}
+.avatar-plus{animation:badge-pop 380ms var(--ease-settle) 350ms both}
+.profile-name{position:relative;transition:color var(--dur-standard) var(--ease-premium)}
+.profile-name::after{content:"";position:absolute;left:0;bottom:-2px;height:2px;width:100%;background:var(--cobalt);transform:scaleX(0);transform-origin:left;transition:transform 320ms var(--ease-premium)}
+.profile-name:active::after{transform:scaleX(1)}
+.profile-head{animation:hero-item 480ms var(--ease-enter) both}
+
+/* Acessibilidade: movimento reduzido desliga tudo (reforço) */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .chart .chart-line{stroke-dashoffset:0}
+  .chart .chart-area{opacity:1}
+}
