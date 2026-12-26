@@ -1129,10 +1129,15 @@ function exerciseDetailHTML(ex){
     </div>
     <div class="card"><h2>Progressão</h2>${chartSVG(ex)}
       ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
-        hist.map(h=>`<div class="logline hist-line"><span class="hist-date">${fmtShort(h.date)}</span><span class="day-ex-sets">${h.sets.map(s=>`<span class="set-pill">${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span><button class="icon-btn hist-del" data-delete-day="${h.date}" data-delete-name="${esc(ex.name)}" data-delete-key="${esc(ex.key||"")}" data-delete-workout="${esc(ex.workout||"")}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
+        hist.map(h=>`<div class="logline hist-line"><span class="hist-date">${fmtShort(h.date)}</span><span class="day-ex-sets">${h.sets.map(s=>`<span class="set-pill">${s.set_label&&!/^\d+$/.test(s.set_label)?esc(s.set_label)+" · ":""}${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span><button class="icon-btn hist-del" data-delete-day="${h.date}" data-delete-name="${esc(ex.name)}" data-delete-key="${esc(ex.key||"")}" data-delete-workout="${esc(ex.workout||"")}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
       }</details>`:`<p class="small muted">Sem registro ainda.</p>`}
     </div>
   </section>`;
+}
+function nextSetNumber(ex){
+  const nums=logs.filter(l=>l.date===todayISO()&&logMatchesExercise(l,ex))
+    .map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0);
+  return nums.length?Math.max(...nums)+1:1;
 }
 function bindExerciseActions(scope){
  bindTechniques(scope); bindChart(scope); bindBodyMapParts(scope);
@@ -1160,7 +1165,7 @@ function bindExerciseActions(scope){
   showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
  }));
  scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
-  const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(ex) await saveSet(ex,Number(lastLoadFor(ex)),"","1");
+  const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(ex) await saveSet(ex,Number(lastLoadFor(ex)),"",null);
  }));
   scope.querySelectorAll("[data-register]").forEach(btn=>btn.addEventListener("click",()=>{
     const ex=exercises.find(e=>e.name===btn.dataset.register); if(!ex) return;
@@ -1169,10 +1174,13 @@ function bindExerciseActions(scope){
     slot.innerHTML=`<form class="form">
       <input name="load" type="text" inputmode="decimal" autocomplete="off" maxlength="12" placeholder="Carga (kg) ex.: 42,5" required aria-label="Carga em kg">
       <input name="reps" type="text" inputmode="numeric" autocomplete="off" maxlength="30" placeholder="Reps (ex.: 10)" aria-label="Repetições">
-      <input name="label" type="text" autocomplete="off" maxlength="20" placeholder="Série (ex.: 1)" aria-label="Série">
+      <div class="set-row"><span class="set-label">Série <b class="set-num">${nextSetNumber(ex)}</b></span>
+      <label class="nocount"><span>Não contar</span><input name="nocount" type="checkbox" role="switch" aria-label="Não contar esta série"><span class="switch" aria-hidden="true"></span></label></div>
       <button class="primary" type="submit">Salvar série de hoje</button>
     </form>`;
     if(!REDUCED)try{ slot.querySelector("form").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.32,.72,0,1)"}); }catch(e){}
+    const nc=slot.querySelector("input[name=nocount]"), numEl=slot.querySelector(".set-num");
+    nc?.addEventListener("change",()=>{ if(numEl) numEl.textContent=nc.checked?"—":String(nextSetNumber(ex)); });
     slot.querySelector("input[name=load]")?.focus({preventScroll:true});
     slot.querySelector("form").addEventListener("submit",async ev=>{
       ev.preventDefault();
@@ -1180,14 +1188,14 @@ function bindExerciseActions(scope){
       const f=new FormData(ev.target);
       const raw=String(f.get("load")||"").trim().replace(/\s/g,"").replace(",",".");
       const load=/^\d+(\.\d{1,2})?$/.test(raw)?Number(raw):NaN;
-      await saveSet(ex,load,String(f.get("reps")||""),String(f.get("label")||"1"));
+      await saveSet(ex,load,String(f.get("reps")||""),f.get("nocount")?"—":null);
       btn.disabled=false;
     });
   }));
 }
 
 async function saveSet(ex,load,reps,label,force=false){
-  if(busy)return; reps=clamp(String(reps||"").trim(),30); label=clamp(String(label||"").trim(),20)||"1";
+  if(busy)return; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
   if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return}
   if(!force&&load>mutantThreshold(ex)){
     showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
@@ -1208,7 +1216,7 @@ async function saveSetInner(ex,load,reps,label){
   }else{showBanner("Entre com Google para registrar na sua conta.");return}
   render();
   if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
-  else showBanner(`✓ Série registrada: ${esc(ex.name)} · ${load} kg.`,true);
+  else showBanner(label==="—"?`✓ Registrado sem contar série: ${esc(ex.name)} · ${load} kg.`:`✓ Série ${esc(label)} registrada: ${esc(ex.name)} · ${load} kg.`,true);
 }
 function streakPhrase(){
  const name=profile.display_name&&profile.display_name!=="Seu nome"?profile.display_name.split(" ")[0]:"";
