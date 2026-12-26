@@ -911,3 +911,5 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .nocount input:checked + .switch::after{transform:translateX(16px)}
 .nocount input:focus-visible + .switch{outline:2px solid var(--cobalt,#1763ff);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.nocount .switch,.nocount .switch::after{transition:none}}
+.save-feedback{margin:0;min-height:1.2em;color:var(--muted)}
+.save-feedback:empty{min-height:0}
