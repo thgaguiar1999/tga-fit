@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TGA Fit — Instruções para sua IA</title>
+<meta name="description" content="Como conectar o Muse ou outra IA ao TGA Fit com a chave pessoal: gerar a chave, comandos de listar treino, histórico e registrar série.">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 18px 48px;background:#101318;color:#e8ecf3;font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:680px;margin:0 auto}
+h1{font-size:26px;margin:0 0 6px}
+h2{font-size:19px;margin:32px 0 8px}
+p,li{color:#c6cdd9}
+a{color:#5b8cff}
+code{background:#1a1f28;border:1px solid #262e3d;border-radius:6px;padding:1px 6px;font-size:14px;word-break:break-all}
+pre{background:#161b23;border:1px solid #262e3d;border-radius:12px;padding:14px;overflow-x:auto;font-size:13px;line-height:1.5}
+pre code{background:none;border:0;padding:0;word-break:normal}
+.card{background:#161b23;border:1px solid #262e3d;border-radius:14px;padding:16px 18px;margin:16px 0}
+.warn{border-color:#315fc9}
+.small{font-size:14px;color:#93a0b4}
+footer{margin-top:40px;color:#93a0b4;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>TGA Fit — Instruções para sua IA</h1>
+<p>Com uma chave pessoal, o seu assistente de IA (Muse ou outra IA capaz de
+chamar um endereço na internet) lê o seu treino e registra as suas séries
+direto na sua conta do <a href="https://tgafit.vercel.app">TGA Fit</a> — só na sua conta.</p>
+<p class="small">Versão para a IA ler sozinha:
+<a href="https://tgafit.vercel.app/llms.txt">tgafit.vercel.app/llms.txt</a> —
+é só mandar esse link para o seu assistente e pedir para conectar o TGA Fit.</p>
+
+<h2>Como gerar a sua chave</h2>
+<ol>
+<li>Entre no <a href="https://tgafit.vercel.app">TGA Fit</a> com a sua conta Google.</li>
+<li>Abra o menu lateral (toque na sua foto de perfil).</li>
+<li>Toque em <strong>Chave para meu Muse</strong>, logo abaixo da foto.</li>
+<li>Gere a chave e copie — ela aparece uma única vez.</li>
+<li>Cole a chave somente na página segura do seu assistente.</li>
+</ol>
+
+<div class="card warn">
+<strong>Segurança:</strong>
+<ul>
+<li>Nunca cole a chave no chat, em arquivo ou em log — só na página segura/cofre do assistente.</li>
+<li>A chave só acessa o seu treino. No banco ela fica guardada só como hash.</li>
+<li>Revogue quando quiser: menu lateral &gt; Chave para meu Muse &gt; Revogar. Ela para na hora.</li>
+<li>Limite de 120 usos por hora por chave.</li>
+</ul>
+</div>
+
+<h2>Comandos para a IA</h2>
+<p>Base: <code>https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/</code>,
+POST com corpo JSON. Cabeçalhos em toda chamada:</p>
+<pre><code>Content-Type: application/json
+apikey: sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg
+Authorization: Bearer sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg
+X-TGA-Key: tga_SUA_CHAVE_AQUI</code></pre>
+<p class="small">A chave publishable acima é pública por design; quem autoriza é a
+sua chave pessoal no cabeçalho <code>X-TGA-Key</code>, injetada pelo cofre do assistente.</p>
+
+<h2>1. Listar o treino</h2>
+<pre><code>curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_list_workout_h" \
+  -H "Content-Type: application/json" \
+  -H "apikey: sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "Authorization: Bearer sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "X-TGA-Key: tga_SUA_CHAVE_AQUI" \
+  -d '{}'</code></pre>
+
+<h2>2. Histórico recente</h2>
+<pre><code>curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_recent_history_h" \
+  -H "Content-Type: application/json" \
+  -H "apikey: sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "Authorization: Bearer sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "X-TGA-Key: tga_SUA_CHAVE_AQUI" \
+  -d '{"p_limit": 30}'</code></pre>
+
+<h2>3. Registrar uma série</h2>
+<pre><code>curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_log_set_h" \
+  -H "Content-Type: application/json" \
+  -H "apikey: sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "Authorization: Bearer sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "X-TGA-Key: tga_SUA_CHAVE_AQUI" \
+  -d '{"p_workout":"A","p_exercise_name":"Supino reto com halteres","p_load_kg":40,"p_reps":"10","p_set_label":"1"}'</code></pre>
+<ul>
+<li><code>p_workout</code>: letra do treino, de A a F.</li>
+<li><code>p_exercise_name</code>: nome exato do exercício naquele treino (liste antes para conferir).</li>
+<li><code>p_load_kg</code>: carga em kg, de 0 a 2000.</li>
+<li><code>p_reps</code>, <code>p_set_label</code> e <code>p_date</code> (AAAA-MM-DD) são opcionais.</li>
+</ul>
+
+<h2>Erros comuns</h2>
+<ul>
+<li>Chave inválida ou revogada: gere uma nova no site e cole na página segura — nunca no chat.</li>
+<li>Exercício não encontrado: liste o treino e use o nome exato.</li>
+</ul>
+
+<footer>Designed by Thiago Gomes · TGA Fit v3.0</footer>
+</main>
+</body>
+</html>
