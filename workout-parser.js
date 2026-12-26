@@ -5,7 +5,7 @@
   root.TGAWorkoutParser = api;
 })(typeof window !== "undefined" ? window : globalThis, function () {
   const LETTERS = ["A", "B", "C", "D", "E", "F"];
-  const TECHNIQUE_RE = /(drop\s*set|drop|bi-?set|tri-?set|quadri-?set|rest\s*pause|pico de contra[cç][aã]o|progress[aã]o de carga|strip\s*set|falha|cluster|myo-?reps?|isometria|cad[eê]ncia|parciais|supers[eé]rie|pr[eé]-exaust[aã]o)/i;
+  const TECHNIQUE_RE = /(drop\s*set|drop|bi-?set|tri-?set|quadri-?set|rest\s*pause|pico de contra[cç][aã]o|progress[aã]o de carga|strip\s*set|falha|cluster|myo-?reps?|isometria|cad[eê]ncia|parciais|supers[eé]rie|pr[eé]-exaust[aã]o|m[aá]ximo de repeti[cç][oõ]es)/i;
   const IGNORE_RE = /^(exerc[ií]cio|exercicios|s[eé]ries?|repeti[cç][oõ]es?|reps?|descanso|intervalo|t[eé]cnica|carga|observa[cç][oõ]es?|p[aá]gina|conte[uú]do licenciado|aluno|professor|personal|data|validade|objetivo|nome|treino de|ficha de treino|programa de treino)\b/i;
   const EXERCISE_HINT_RE = /(supino|remada|puxada|pulley|agachamento|leg press|hack|cadeira|mesa flexora|flexor|extensor|rosca|tr[ií]ceps|b[ií]ceps|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck deck|panturrilha|abdominal|prancha|terra|stiff|afundo|avan[cç]o|b[uú]lgaro|gl[uú]teo|abdutor|adutor|serrote|barra fixa|paralelas|mergulho|encolhimento|face pull|hip thrust|ponte|step|hack|smith|cross|voador|pulldown|pullover|kickback|franc[eê]s|testa|martelo|scott|concentrada|unilateral|inclinado|declinado|reto|curvada|baixa|alta|frontal|lateral|posterior)/i;
 
@@ -39,8 +39,11 @@
   function extractSets(text) {
     let m = text.match(/\b(\d{1,2})\s*(?:s[eé]ries?|sets?)\s*(?:de|x|por)?\s*(\d{1,3}(?:\s*(?:[-–—/]|\ba\b)\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es?)?/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace(/a/i,"-")}`, match: m[0] };
-    m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?|RM|m[aá]x(?:imo)?|falha)\b/i);
-    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
+    // Progressão completa: 4x15-20, 10-15, 8-12, 6-10 + 2 drops
+    m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?(?:\s*,\s*(?:\d{1,2}\s*x\s*)?\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?)+)(\s*\+\s*\d*\s*(?:drops?(?:\s*sets?)?|rest\s*pause))?/i);
+    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "").replace(/,/g, ", ")}${m[3] ? " " + clean(m[3]) : ""}`, match: m[0] };
+    m = text.match(/\b(\d{1,2})\s*x\s*(\d{1,3}(?:\s*[-–—/]\s*\d{1,3})?|RM|m[aá]x(?:imo)?|falha)(\s*\+\s*\d*\s*drops?(?:\s*sets?)?)?\b/i);
+    if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}${m[3] ? " " + clean(m[3]) : ""}`, match: m[0] };
     m = text.match(/\b(\d{1,2})\s+(\d{1,3}\s*[-–—]\s*\d{1,3})\b/) || text.match(/\s(\d{1,2})\s+(\d{1,3})\s+(?:\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*$/i);
     if (m) return { value: `${m[1]}x${m[2].replace(/\s+/g, "")}`, match: m[0] };
     m = text.match(/\b(\d{1,3}(?:\s*[-–—]\s*\d{1,3})?)\s*(?:reps?|repeti[cç][oõ]es)\b/i);
@@ -48,15 +51,18 @@
     return null;
   }
   function extractRest(text) {
-    let m = text.match(/(?:descanso|intervalo|rest)\s*(?:de|:)?\s*(\d+(?:[.,]\d+)?\s*(?:s|seg(?:undos)?|min(?:utos)?)(?:\s*[-–—]\s*\d+(?:[.,]\d+)?\s*(?:s|seg|min)?)?)/i);
+    // Descanso composto: "30 segundos nas 2 primeiras séries, 90 segundos nas seguintes"
+    let m = text.match(/(\d+\s*(?:s|seg(?:undos)?|min(?:utos)?)\s+nas?\s+[^|,;]+,\s*\d+\s*(?:s|seg(?:undos)?|min(?:utos)?)\s+nas?\s+[^|,;]+)/i);
     if (m) return { value: clean(m[1]), match: m[0] };
-    m = text.match(/(?:^|[|;,\s])(\d{2,3}\s*s|\d+(?:[.,]\d+)?\s*min)\s*(?=$|[|;,])/i);
+    m = text.match(/(?:descanso|intervalo|rest)\s*(?:de|:)?\s*(\d+(?:[.,]\d+)?\s*(?:s|seg(?:undos)?|min(?:utos)?)(?:\s*[-–—]\s*\d+(?:[.,]\d+)?\s*(?:s|seg|min)?)?)/i);
+    if (m) return { value: clean(m[1]), match: m[0] };
+    m = text.match(/(?:^|[|;,\s])(\d+(?:[.,]\d+)?\s*[-–—]\s*\d+(?:[.,]\d+)?\s*(?:s|seg(?:undos)?|min(?:utos)?)|\d{2,3}\s*(?:s|seg(?:undos)?)|\d+(?:[.,]\d+)?\s*min(?:utos)?)\s*(?=$|[|;,])/i);
     if (m) return { value: clean(m[1]), match: m[1] };
     return null;
   }
   function extractTechnique(text) {
     const parts = text.split(/\s*(?:\||;|—|–)\s*/).map(clean).filter(Boolean);
-    const found = parts.find(p => TECHNIQUE_RE.test(p) && p.length <= 90);
+    const found = parts.find(p => TECHNIQUE_RE.test(p) && p.length <= 90 && !/^\d+\s*x\s*\d/i.test(p) && !/^\d+\s*(?:s|seg|min)\b/i.test(p));
     if (found) return clean(found.replace(/^(t[eé]cnica|m[eé]todo)\s*:\s*/i, ""));
     const m = text.match(TECHNIQUE_RE);
     return m ? clean(m[0]) : "";
@@ -107,6 +113,98 @@
       video_author: ""
     };
   }
+  // --- Segmentação de texto colado sem quebras de linha ---
+  const STARTER_RE = /\b(supino|remada|puxada|pulley|agachamento|leg\s*press|leg\s*45|hack|cadeira|mesa\s+flexora|flexor|extensora|rosca|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck\s*deck|panturrilha|abdominal|prancha|meio\s+terra|terra|stiff|afundo|b[uú]lgaro|abdutor|adutor|serrote|barra\s+fixa|paralelas|mergulho|encolhimento|face\s+pull|hip\s+thrust|ponte|step|smith|cross|pulldown|pullover|kickback|tr[ií]ceps\s+(?:corda|testa|franc[eê]s|pulley|banco|barra|halteres|unilateral|coice)|b[ií]ceps\s+(?:direta|alternada|concentrada|scott|martelo)|gl[uú]teo\s+(?:m[aá]ximo|m[eé]dio|na|no|com)|lombar)\b/gi;
+  function findExerciseStart(text) {
+    STARTER_RE.lastIndex = 0;
+    let m;
+    while ((m = STARTER_RE.exec(text))) {
+      if (m.index === 0) continue;
+      const suffix = clean(text.slice(m.index));
+      const prefix = clean(text.slice(0, m.index));
+      if (prefix.length < 3) continue;
+      if (suffix.split(/\s+/).length > 10) continue;
+      return m.index;
+    }
+    return -1;
+  }
+  function isSetsField(field) {
+    const f = clean(field);
+    if (!/^\d/.test(f)) return false;
+    const sets = extractSets(f);
+    if (!sets) return false;
+    const rest = f.replace(sets.match, "").replace(/[\s,+\d\-–—/x]/gi, "").replace(/drops?|rest\s*pause|sets?/gi, "");
+    return rest.length <= 4;
+  }
+  function isRestField(field) {
+    const f = clean(field);
+    if (!/^\d/.test(f) || isSetsField(f)) return false;
+    return /(?:\d+\s*(?:s|seg(?:undos)?|min(?:utos)?)\b)/i.test(f) && !EXERCISE_HINT_RE.test(f.replace(/s[eé]ries?/gi, ""));
+  }
+  function expandPipeSequence(line) {
+    const fields = line.split("|").map(f => clean(f.replace(/\*\*/g, ""))).filter(Boolean);
+    const setsCount = fields.filter(isSetsField).length;
+    if (fields.length <= 5 && setsCount <= 1) return [line];
+    const out = [];
+    let cur = null;
+    const flush = () => {
+      if (cur && cur.name) out.push([cur.name, cur.sets, cur.rest, cur.technique].filter(Boolean).join(" | "));
+      cur = null;
+    };
+    const start = (name) => { flush(); cur = { name: clean(name), sets: "", rest: "", technique: "" }; };
+    for (const field of fields) {
+      // Cabeçalho colado no primeiro exercício: "Treino A - Peito... Supino..."
+      const head = field.match(/^(treino|workout|dia)\s*([A-F])\b\s*[-–—:|.)]?\s*(.*)$/i);
+      if (head) {
+        flush();
+        const restText = head[3] || "";
+        const idx = findExerciseStart(restText);
+        if (idx > 0) {
+          out.push(`Treino ${head[2].toUpperCase()} - ${clean(restText.slice(0, idx))}`);
+          start(restText.slice(idx));
+        } else {
+          out.push(`Treino ${head[2].toUpperCase()}${restText ? " - " + restText : ""}`);
+        }
+        continue;
+      }
+      if (isSetsField(field)) {
+        if (!cur) continue;
+        cur.sets = clean(field);
+        continue;
+      }
+      if (isRestField(field)) {
+        if (cur) cur.rest = clean(field);
+        continue;
+      }
+      // Técnica colada no próximo exercício: "Pico de contração... Elevação lateral..."
+      if (TECHNIQUE_RE.test(field) || /^m[aá]ximo de repeti/i.test(field)) {
+        const idx = findExerciseStart(field);
+        if (idx > 0 && cur) {
+          cur.technique = clean(field.slice(0, idx));
+          start(field.slice(idx));
+          continue;
+        }
+        if (cur && field.length <= 90) { cur.technique = clean(field); continue; }
+      }
+      // Nome de exercício (ou texto livre): novo exercício
+      start(field);
+    }
+    flush();
+    return out.length ? out : [line];
+  }
+  function expandInline(text) {
+    const rawLines = String(text || "").replace(/\r/g, "\n").split("\n");
+    const out = [];
+    for (let line of rawLines) {
+      line = line.replace(/^\s*\|/, "").replace(/\|\s*$/, "");
+      if (/^\s*\|?[\s:|-]+\|?\s*$/.test(line) && line.includes("-")) continue; // separador markdown
+      if ((line.match(/\|/g) || []).length >= 2) out.push(...expandPipeSequence(line));
+      else if ((line.match(/;/g) || []).length >= 2 && (line.match(/\d+\s*x\s*\d+/gi) || []).length >= 2) {
+        out.push(...line.split(";").map(clean).filter(Boolean));
+      } else out.push(line);
+    }
+    return out.join("\n");
+  }
   function meaningfulTextStats(text) {
     const raw = String(text || "");
     const withoutWatermark = raw.replace(/conte[uú]do licenciado para[^\n]*/gi, " ");
@@ -115,7 +213,7 @@
     return { chars: raw.length, letters, words, meaningful: letters >= 60 && words >= 10 };
   }
   function parseWorkoutText(text) {
-    const lines = String(text || "")
+    const lines = expandInline(text)
       .replace(/\r/g, "\n")
       .replace(/[×✕]/g, "x")
       .split("\n")
