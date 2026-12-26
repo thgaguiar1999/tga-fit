@@ -338,7 +338,6 @@ function chartSVG(ex){
   const labelIdx=[...new Set([0,Math.floor((pts.length-1)/3),Math.floor(2*(pts.length-1)/3),pts.length-1])];
   const xlabels=labelIdx.map(i=>`<text class="chart-xlabel" x="${Math.min(Math.max(x(i),L+16),W-R-16)}" y="${H-14}" text-anchor="middle">${fmtDate(pts[i].date).slice(0,5)}</text>`).join("");
   const line=pts.map((p,i)=>`${x(i).toFixed(1)},${y(p.max).toFixed(1)}`).join(" ");
-  const area=`${x(0).toFixed(1)},${T+ih} ${line} ${x(pts.length-1).toFixed(1)},${T+ih}`;
   const dots=pts.map((p,i)=>{
     const isPR=p.max===pr, isLast=i===pts.length-1;
     return `<g class="chart-point${isLast?" selected":""}" data-chart-point data-date="${esc(fmtDate(p.date))}" data-load="${esc(fmtKg(p.max))}" data-is-pr="${isPR?1:0}" tabindex="0" role="button" aria-label="${esc(fmtDate(p.date))}: ${esc(fmtKg(p.max))}${isPR?", recorde":""}">
@@ -359,7 +358,7 @@ function chartSVG(ex){
       ${grid}
       <line class="chart-axis" x1="${L}" y1="${T}" x2="${L}" y2="${T+ih}"/>
       <line class="chart-axis" x1="${L}" y1="${T+ih}" x2="${W-R}" y2="${T+ih}"/>
-      ${pts.length>1?`<polygon class="chart-area" points="${area}"/><polyline class="chart-line" pathLength="1" points="${line}"/>`:""}
+      ${pts.length>1?`<polyline class="chart-line" pathLength="1" points="${line}"/>`:""}
       ${dots}
       <text class="chart-lastlabel" x="${lastLabelX}" y="${Math.max(16,y(last.max)-14)}" text-anchor="middle">${fmtKg(last.max)}</text>
       ${xlabels}
@@ -425,7 +424,8 @@ const BM_SLUG={
  "Posteriores de coxa (isquiotibiais)":"hamstring",
  "Glúteo máximo":"gluteal","Glúteo médio (abdutores)":"gluteal",
  "Gastrocnêmio (panturrilha)":"calves","Sóleo (panturrilha)":"calves","Sóleo":"calves","Gastrocnêmio":"calves",
- "Pescoço":"neck"
+ "Pescoço":"neck","Braquial":"biceps","Flexores do quadril":"quadriceps",
+ "Infraespinhal (manguito rotador)":"deltoids","Manguito rotador":"deltoids","Transverso do abdômen":"abs"
 };
 function bmSlugOf(label){return BM_SLUG[label]||null}
 // Mapeamento FINO por exercício: [principal específico, ...secundários específicos].
@@ -490,11 +490,14 @@ function exerciseParts(ex){
  return String(name).split("+").map(p=>p.trim()).filter(Boolean);
 }
 function bmFigurePaths(data,primarySlug,secondarySlugs){
- // ordem do pintor: silhueta -> neutro -> secundário -> principal
- const layer=(slugs,cls)=>slugs.flatMap(s=>(data[s]||[]).map(d=>`<path class="${cls}" d="${d}"/>`)).join("");
- const neutral=Object.keys(data).filter(s=>s!==primarySlug&&!secondarySlugs.includes(s));
- return `<g class="bm-group">${layer(neutral,"bm-neutral")}</g>`
-       +`<g class="bm-group">${layer(secondarySlugs,"bm-secondary")}</g>`
+ // Simplificado (2026-12-26): a silhueta É o neutro (preenchimento
+ // presente, sem subdivisões internas nem filetes — 157 paths finos
+ // com stroke viravam ruído no mobile e músculo sumia). Cada grupo
+ // muscular vira UM path fundido; só secundário e principal pintam
+ // por cima da silhueta. Detalha menos, fiel à forma.
+ const layer=(slugs,cls)=>slugs.filter(s=>data[s]?.length)
+  .map(s=>`<path class="${cls}" d="${data[s].join(" ")}"/>`).join("");
+ return `<g class="bm-group">${layer(secondarySlugs,"bm-secondary")}</g>`
        +`<g class="bm-group">${layer(primarySlug?[primarySlug]:[],"bm-primary")}</g>`;
 }
 function bodyMapSVG(muscles){
