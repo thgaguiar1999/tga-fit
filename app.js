@@ -2,7 +2,22 @@
 const CFG = window.TGA_CONFIG || {};
 const configured = CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY &&
   !String(CFG.SUPABASE_URL).includes("SEU-PROJETO") && !String(CFG.SUPABASE_ANON_KEY).includes("SUA-ANON-KEY");
-const sb = configured && window.supabase ? window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY) : null;
+let sb=null, sbLoadError=false;
+if(configured){
+  try{
+    if(window.supabase&&typeof window.supabase.createClient==="function")
+      sb=window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY);
+    else sbLoadError=true;
+  }catch(e){ sb=null; sbLoadError=true; }
+}
+function reloadFresh(){
+  try{ const u=new URL(location.href); u.searchParams.set("atualizar",Date.now().toString(36)); location.replace(u.toString()); }
+  catch(e){ location.reload(); }
+}
+function sbLoadErrorBanner(){
+  showBanner("Não consegui carregar a conexão com a sua conta. Seus dados estão salvos — feche e abra o app de novo, ou toque em <b>Recarregar</b>. <button class=\"ghost\" type=\"button\" data-reload-fresh>Recarregar</button>");
+  const b=document.querySelector("[data-reload-fresh]"); if(b)b.addEventListener("click",reloadFresh);
+}
 const PROTECTED = new Set(["2026-12-25","2026-12-26","2026-12-27"]);
 const $ = s => document.querySelector(s);
 const safeUrl=u=>{const v=String(u||"").trim();return /^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v)?v:""};
@@ -239,7 +254,7 @@ function renderDrawer(){
      <button class="drawer-item" id="drawerHistory" type="button"><span class="drawer-ico">◷</span><span class="drawer-label">Histórico de treinos<small>Versões anteriores guardadas</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
-     <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar":"Demo local")}</span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar":(sbLoadError?"Recarregar":"Demo local"))}</span><span class="drawer-chev">›</span></button>
      ${user?`<button class="drawer-item" id="drawerApprovePairing" type="button"><span class="drawer-ico">✓</span><span class="drawer-label">Aprovar código do app<small>Entrar no app da tela principal</small></span><span class="drawer-chev">›</span></button>`:""}
      <button class="drawer-item" id="drawerInstall" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="drawer-label">Adicionar à tela principal<small>iPhone e Android, passo a passo</small></span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
@@ -2290,7 +2305,7 @@ function maybeOpenApproveFromUrl(){
 }
 
 function openLoginModal(){
-  if(!sb){showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho.");return}
+  if(!sb){ if(sbLoadError)sbLoadErrorBanner(); else showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho."); return}
   if(user)return;
   const standaloneIOS=isStandaloneApp()&&isIOSDevice();
   const standalone=isStandaloneApp();
@@ -2471,8 +2486,9 @@ function openLoginModal(){
 async function bindAuth(){
   const btn=$("#authBtn");
   if(!sb){
-    btn.textContent="Demo local";
-    btn.addEventListener("click",()=>showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho."));
+    if(sbLoadError){ btn.textContent="Recarregar"; btn.addEventListener("click",reloadFresh); sbLoadErrorBanner(); }
+    else{ btn.textContent="Demo local";
+      btn.addEventListener("click",()=>showBanner("Modo demo local: configure o Supabase no <b>config.js</b> (veja o README) para ativar o login e salvar na nuvem. Seus registros de teste ficam só neste aparelho.")); }
     return;
   }
   const {data}=await sb.auth.getSession();
@@ -3080,7 +3096,7 @@ setInterval(silentRefresh,60000);
   try{
     await bindAuth();
     if(sb && user){ await loadProfile(); await loadFromSupabase(); }
-    else if(!sb){ loadLocalData(); if(exercises.length) showBanner("Modo demo local: seu treino fica salvo neste aparelho."); }
+    else if(!sb){ loadLocalData(); if(sbLoadError)sbLoadErrorBanner(); else if(exercises.length) showBanner("Modo demo local: seu treino fica salvo neste aparelho."); }
     else { exercises=[]; logs=[]; workouts=[]; }
   }catch(err){
     showBanner("Erro ao carregar: "+esc(err.message||err));
