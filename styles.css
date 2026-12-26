@@ -955,3 +955,8 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .history-ex-list{margin:6px 0;padding-left:18px;display:grid;gap:3px}
 .history-ex-list li{overflow-wrap:break-word;word-break:normal}
 @media (max-width:360px){.notice-card .row button,.history-item .row button{flex:1 1 100%}}
+.file-btn{cursor:pointer}
+.file-card{cursor:pointer;box-sizing:border-box}
+.file-card:active{transform:scale(.975)}
+.history-item .row .file-btn,.modal-card .row .file-btn{flex:1 1 auto}
+@media (max-width:360px){.modal-card .row .file-btn{flex:1 1 100%}}
