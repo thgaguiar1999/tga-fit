@@ -255,7 +255,7 @@ function renderDrawer(){
      <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar":(sbLoadError?"Recarregar":"Demo local"))}</span><span class="drawer-chev">›</span></button>
-     ${user?`<button class="drawer-item" id="drawerApprovePairing" type="button"><span class="drawer-ico">✓</span><span class="drawer-label">Aprovar código do app<small>Entrar no app da tela principal</small></span><span class="drawer-chev">›</span></button>`:""}
+     ${user?`<button class="drawer-item" id="drawerApprovePairing" type="button"><span class="drawer-ico">✓</span><span class="drawer-label">Aprovar código</span><span class="drawer-chev">›</span></button>`:""}
      <button class="drawer-item" id="drawerInstall" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="drawer-label">Adicionar à tela principal<small>iPhone e Android, passo a passo</small></span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
    </div>`;
@@ -1339,7 +1339,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
    <label class="onboard-card file-card"><span class="onboard-icon">JSON</span><b>Enviar arquivo de treino</b><small>Arquivo .json que você salvou antes no celular.</small><input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
   </div>
-  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.${isStandaloneApp()?" Aqui no app da tela principal, aprove um código no Safari já logado com Google e a entrada volta pra cá.":""}</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">${isStandaloneApp()?"Entrar aprovando no Safari":"Entrar com Google"}</button><button class="ghost" id="onboardEmailLogin" type="button">${isStandaloneApp()?"Outras formas de entrar":"Entrar com código por e-mail"}</button></div></div>`:""}`;
+  ${sb&&!user?(isStandaloneApp()?`<div class="card login-card"><p class="muted">Você está no modo tela inicial.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Gerar código via Safari</button></div></div>`:`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><div class="row login-row"><button class="primary" id="onboardLogin" type="button">Entrar com Google</button><button class="ghost" id="onboardEmailLogin" type="button">Entrar com código por e-mail</button></div></div>`):""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
   <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto para ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
@@ -2187,9 +2187,10 @@ async function sha256HexClient(text){
 function pairingPaint(message,isError){
   const st=$("#pairStatus"); if(st){st.textContent=message||"";st.classList.toggle("is-error",!!isError);}
   const stored=pairingStored();
-  const box=$("#pairCodeBox"), create=$("#pairCreate"), cancel=$("#pairCancel"), open=$("#pairOpenSafari");
+  const box=$("#pairCodeBox"), create=$("#pairCreate"), cancel=$("#pairCancel"), open=$("#pairOpenSafari"), first=$("#pairFirst");
+  if(first)first.hidden=!!stored;
   if(box)box.hidden=!stored;
-  if(create){create.hidden=!!stored;create.disabled=false;create.textContent="Gerar código";}
+  if(create){create.hidden=!!stored;create.disabled=false;create.textContent="Gerar código via Safari";}
   if(cancel)cancel.hidden=!stored;
   if(stored){
     const codeEl=$("#pairCode");
@@ -2197,7 +2198,7 @@ function pairingPaint(message,isError){
     if(open)open.href="https://tgafit.vercel.app/?aprovar="+encodeURIComponent(stored.code);
     const left=Math.max(0,Math.round((Number(stored.expiresAt)-Date.now())/1000));
     const exp=$("#pairExpires");
-    if(exp)exp.textContent="Vale por mais "+Math.floor(left/60)+"min"+String(left%60).padStart(2,"0")+"s.";
+    if(exp)exp.textContent="Vale "+Math.floor(left/60)+"min"+String(left%60).padStart(2,"0")+"s";
   }
 }
 async function pairingTick(){
@@ -2213,7 +2214,7 @@ async function pairingTick(){
     });
     const data=await res.json().catch(()=>null);
     if(data&&data.status==="pending"){
-      pairingPaint("Aguardando aprovação no Safari… pode voltar pra cá depois de aprovar, a entrada acontece sozinha.");
+      pairingPaint("Aguardando…");
     }else if(data&&data.status==="approved"&&data.token_hash){
       pairingPaint("Aprovado! Entrando…");
       const {data:session,error}=await sb.auth.verifyOtp({token_hash:data.token_hash,type:"magiclink"});
@@ -2222,13 +2223,13 @@ async function pairingTick(){
       showBanner("✓ Você entrou. Seus dados estão na sua conta.",true);
     }else if(data&&(data.status==="expired"||data.status==="used"||data.status==="invalid")){
       pairingClear();
-      pairingPaint("Esse código venceu ou já foi usado. Gere um código novo.",true);
+      pairingPaint("Código vencido. Gere outro.",true);
     }else{
-      pairingPaint("Sem resposta agora — continuo tentando. Confira a internet.",true);
+      pairingPaint("Sem internet. Tentando…",true);
     }
   }catch(e){
     if(user){pairingClear();return;}
-    pairingPaint("Sem resposta agora — continuo tentando. Confira a internet.",true);
+    pairingPaint("Sem internet. Tentando…",true);
   }finally{pairingTicking=false;}
 }
 function startPairingPoll(){
@@ -2247,21 +2248,21 @@ async function createPairing(){
     if(error)throw error;
     localStorage.setItem("tga-login-pairing",JSON.stringify({
       id:data.id,secret,code:data.code,expiresAt:Date.parse(data.expires_at)}));
-    pairingPaint("Código gerado. Agora aprove ele no Safari.");
+    pairingPaint("Aguardando…");
     startPairingPoll();
   }catch(e){
-    pairingPaint("Não consegui gerar o código agora. Confira a internet e tente de novo.",true);
+    pairingPaint("Não consegui gerar. Tente de novo.",true);
   }
 }
 function openApprovePairing(prefill){
   if(!sb)return;
   if(!user){openLoginModal();return;}
-  showModal("Aprovar código do app",`
-   <p class="small muted">Digite o código que aparece no app da tela principal. Ao aprovar, o app entra <strong>na sua conta</strong> (${esc(user.email||"sua conta")}) com seus dados.</p>
+  showModal("Aprovar código",`
+   <p class="small muted">Digite o código do app.</p>
    <form id="approvePairForm" novalidate>
      <label class="field-label" for="approvePairCode">Código do app</label>
      <input id="approvePairCode" class="login-input login-code pair-approve-input" type="text" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABC-123" maxlength="7" value="${esc(prefill||"")}" required>
-     <button class="primary wide login-submit" id="approvePairSubmit" type="submit">Aprovar e liberar o app</button>
+     <button class="primary wide login-submit" id="approvePairSubmit" type="submit">Aprovar</button>
    </form>
    <p class="small login-status" id="approvePairStatus" role="status" aria-live="polite"></p>`);
   const input=$("#approvePairCode"), status=$("#approvePairStatus"), submit=$("#approvePairSubmit");
@@ -2274,24 +2275,24 @@ function openApprovePairing(prefill){
   $("#approvePairForm").addEventListener("submit",async e=>{
     e.preventDefault();
     const code=input.value.replace(/[^A-Z0-9]/gi,"").toUpperCase();
-    if(code.length!==6){status.textContent="Digite o código completo de 6 caracteres.";status.classList.add("is-error");input.focus();return;}
+    if(code.length!==6){status.textContent="Digite o código completo.";status.classList.add("is-error");input.focus();return;}
     submit.disabled=true; submit.textContent="Aprovando…";
     status.classList.remove("is-error"); status.textContent="Aprovando…";
     try{
       const {error}=await sb.rpc("tga_approve_login_pairing",{p_code:code});
       if(error)throw error;
       try{const u=new URL(location.href);u.searchParams.delete("aprovar");history.replaceState(null,"",u.pathname+u.search+u.hash);}catch(_){}
-      status.textContent="✓ Aprovado! Volte ao app da tela principal — ele entra sozinho em alguns segundos.";
-      submit.textContent="Aprovado ✓";
+      status.textContent="✓ Aprovado. Volte ao app.";
+      submit.textContent="Aprovado ✓"; submit.disabled=true;
     }catch(error){
       const msg=String((error&&error.message)||"");
       status.textContent=/muitas tentativas/i.test(msg)
-        ?"Muitas tentativas seguidas. Espere alguns minutos e gere um código novo no app."
+        ?"Muitas tentativas. Espere um pouco."
         :/entre na sua conta/i.test(msg)
-          ?"Entre na sua conta primeiro e tente de novo."
-          :"Código inválido ou vencido. Confira o código no app ou gere um novo lá.";
+          ?"Entre na sua conta primeiro."
+          :"Código inválido ou vencido.";
       status.classList.add("is-error");
-      submit.disabled=false; submit.textContent="Aprovar e liberar o app";
+      submit.disabled=false; submit.textContent="Aprovar";
       input.select();
     }
   });
@@ -2314,22 +2315,20 @@ function openLoginModal(){
     if(saved&&saved.email&&Date.now()-Number(saved.at||0)<15*60*1000){pendingEmail=String(saved.email);pendingAt=Number(saved.at);}
   }catch(e){}
   const pairingSection=`
-   <section class="login-option is-recommended">
-     <h3>Entrar aprovando no Safari <span class="install-badge">recomendado aqui</span></h3>
-     <ol class="howto-steps pair-steps">
-       <li>Gere o código aqui no app.</li>
-       <li>Abra o <strong>tgafit.vercel.app no Safari</strong> e entre com Google (se já estiver logado, melhor ainda).</li>
-       <li>No menu lateral do Safari, toque em <strong>“Aprovar código do app”</strong> e digite o código.</li>
-       <li>Volte pra cá: a entrada acontece sozinha e seus dados aparecem.</li>
-     </ol>
+   <section class="pair-simple">
+     <p class="pair-mode">Você está no modo tela inicial.</p>
+     <button class="primary wide login-submit" id="pairCreate" type="button">Gerar código via Safari</button>
      <div id="pairCodeBox" class="pair-code-box" hidden>
        <div class="pair-code" id="pairCode" aria-label="Código de aprovação">---</div>
        <div class="small muted" id="pairExpires"></div>
-       <a class="primary wide login-submit pair-open" id="pairOpenSafari" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir no Safari para aprovar</a>
+       <a class="primary wide login-submit pair-open" id="pairOpenSafari" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir Safari</a>
      </div>
-     <button class="primary wide login-submit" id="pairCreate" type="button">Gerar código</button>
-     <button class="ghost wide login-submit" id="pairCancel" type="button" hidden>Cancelar código</button>
-     <p class="small login-status" id="pairStatus" role="status" aria-live="polite"></p>
+     <p class="small login-status pair-status" id="pairStatus" role="status" aria-live="polite"></p>
+     <div id="pairFirst" class="pair-first">
+       <p>Primeira vez? Crie sua conta no Safari primeiro.</p>
+       <a class="ghost wide login-submit pair-open" href="https://tgafit.vercel.app/" target="_blank" rel="noopener">Abrir Safari</a>
+     </div>
+     <button class="ghost wide login-submit" id="pairCancel" type="button" hidden>Cancelar</button>
    </section>`;
   const emailSection=`
    <details class="login-option login-details">
@@ -2360,15 +2359,14 @@ function openLoginModal(){
        :`<p class="small muted">Um toque e pronto, usando sua conta Google.</p>`}
      <button class="${standaloneIOS?"ghost":"primary"} wide login-submit" id="loginGoogle" type="button">Entrar com Google</button>
    </section>`;
-  showModal("Entrar no TGA Fit",`
-   ${standalone?`<p class="small"><strong>Você está no app da tela principal.</strong> Aprove um código no Safari já logado com Google e a sessão fica aqui dentro, com seus dados.</p>`:""}
-   ${standalone?pairingSection+googleSection+emailSection:googleSection+emailSection}`);
+  showModal("Entrar no TGA Fit",standalone?pairingSection:googleSection+emailSection);
   const status=$("#otpStatus"), emailForm=$("#otpEmailForm"), codeForm=$("#otpCodeForm");
   if(standalone){
     $("#pairCreate")?.addEventListener("click",createPairing);
-    $("#pairCancel")?.addEventListener("click",()=>{pairingClear();pairingPaint("Código cancelado. Gere um novo quando quiser.");});
-    if(pairingStored()){pairingPaint("Aguardando aprovação no Safari…");startPairingPoll();}
+    $("#pairCancel")?.addEventListener("click",()=>{pairingClear();pairingPaint("");});
+    if(pairingStored()){pairingPaint("Aguardando…");startPairingPoll();}
   }
+  if(standalone)return;
   const emailInput=$("#otpEmail"), codeInput=$("#otpCode");
   const sendBtn=$("#otpSend"), verifyBtn=$("#otpVerify"), resendBtn=$("#otpResend");
   let currentEmail=pendingEmail, sending=false, verifying=false, cooldownTimer=null;
@@ -2479,7 +2477,7 @@ function openLoginModal(){
     setStatus("Você já pediu um código para "+pendingEmail+". Digite ele aqui ou reenvie.");
     startCooldown(60-(Date.now()-pendingAt)/1000);
   }else{
-    setTimeout(()=>{try{(standalone?($("#pairCreate")||emailInput):$("#loginGoogle")).focus({preventScroll:true})}catch(e){}},60);
+    setTimeout(()=>{try{$("#loginGoogle").focus({preventScroll:true})}catch(e){}},60);
   }
 }
 
