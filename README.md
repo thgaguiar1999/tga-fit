@@ -11,9 +11,9 @@ paralelo (o dashboard do Muse segue como espelho).
 Conta nova nasce zerada e cai em **Monte seu treino**, com três caminhos:
 importar PDF com texto, usar a IA preferida com prompt copiável ou montar
 manualmente pela biblioteca. Tudo passa por revisão editável antes de salvar.
-O treino pessoal do Thiago não é padrão para ninguém; a importação dele fica
-como opção discreta no onboarding. Sem Supabase configurado, o modo demo salva
-o treino montado apenas no aparelho.
+O treino pessoal do Thiago não é padrão para ninguém e não fica no site:
+nenhum seed/SQL pessoal é publicado. Sem Supabase configurado, o modo demo
+salva o treino montado apenas no aparelho.
 
 ## Passo a passo (você faz as contas; ninguém loga por você)
 
@@ -73,13 +73,15 @@ A chave anon é pública por desenho: quem protege os dados é o RLS do banco
 ## Arquivos
 - `index.html`, `styles.css`, `app.js`, `workout-parser.js` — o app e o parser de treino.
 - `config.js` / `config.js.example` — URL e chave pública do Supabase.
-- `seed.json` — migração pessoal opcional do Thiago; nunca é treino padrão de conta nova.
+- `llms.txt` / `conector.html` — instruções públicas para a IA da pessoa criar o conector com chave pessoal.
+- `manifest.webmanifest`, `sw.js` (sem cache), ícones — adicionar à tela principal.
+- `tests/run.mjs`, `AGENTS.md`, `TESTES.md` — suíte e regras de teste (ver abaixo).
 - `supabase/schema.sql` — tabelas + RLS (isolamento por usuário).
 
 ## Poréns do plano grátis (honesto)
 - O Supabase Free **pausa o projeto após ~1 semana sem uso**; abrir o app
-  acorda, mas pode demorar. Sem backup automático: guarde o `seed.json` e
-  peça exportações ao mlk doido de tempos em tempos.
+  acorda, mas pode demorar. Sem backup automático: use **Exportar progresso** e a exportação
+  JSON nos Ajustes de tempos em tempos.
 - A Vercel Hobby é **só para uso pessoal/não comercial**. Quando o TGA virar
   produto, migra para os planos pagos sem refazer o app.
 - A foto de perfil fica como imagem comprimida (320×320) no banco — simples
@@ -101,3 +103,18 @@ de ELABBASSI Hicham, licença MIT — Copyright (c) 2022 ELABBASSI Hicham.
 Os paths foram adaptados para o app vanilla (coordenadas arredondadas,
 cores grafite + cobalto do TGA Fit); o mapeamento exercício → músculo
 específico é próprio do TGA Fit.
+
+## Testar antes de publicar (regra Akita)
+
+Todo bug corrigido vira teste de regressão em `tests/run.mjs` — ver
+`AGENTS.md` e `TESTES.md`. Antes de publicar:
+
+```bash
+node tests/run.mjs   # suíte inteira; vermelha = não publica
+python3 -m http.server 8000
+```
+
+Ao publicar, suba o cache-busting `?v=` no `index.html`, senão o
+celular serve a versão antiga. Chave pessoal da IA, pareamento de
+login da tela principal e histórico de treinos vivem no
+`supabase/schema.sql` (RLS + RPCs; segredo nunca no cliente).
