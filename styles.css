@@ -894,3 +894,10 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .confetti-canvas{position:fixed;inset:0;pointer-events:none;z-index:9999}
 
 .mutant-wrap{display:flex;justify-content:center;margin:4px 0 10px}.mutant{width:84px;height:auto}
+
+/* Menuzinho "Como funciona" (onboarding IA) */
+.howto{margin:4px 0 14px;border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.howto summary{cursor:pointer;font-weight:700;min-height:24px}
+.howto-steps{margin:10px 0 2px;padding-left:22px;line-height:1.55;color:var(--muted)}
+.howto-steps li{margin:6px 0;overflow-wrap:break-word}
+.howto[open] .howto-steps{animation:hero-item 320ms var(--ease-enter) both}
