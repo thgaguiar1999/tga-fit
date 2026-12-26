@@ -565,6 +565,24 @@ function bmSlugOf(label){return BM_SLUG[label]||null}
 // Ordem importa: regra específica antes da genérica. Nome composto ("A + B")
 // é tratado parte a parte no detalhe (seletor de parte troca o mapa).
 const MUSCLE_RULES=[
+ [/bench press|push[- ]?ups?|incline.*press|decline.*press|chest press|dumbbell press/,["Peitoral maior","Deltoide anterior","Tríceps"]],
+ [/barbell row|dumbbell row|seated row|cable row/,["Dorsais (latíssimo do dorso)","Trapézio médio e romboides","Deltoide posterior","Bíceps braquial"]],
+ [/pull[- ]?ups?|chin[- ]?ups?|lat pulldown/,["Dorsais (latíssimo do dorso)","Bíceps braquial","Deltoide posterior"]],
+ [/romanian deadlift|rdl/,["Posteriores de coxa (isquiotibiais)","Glúteo máximo","Eretores da espinha (lombar)"]],
+ [/deadlift/,["Posteriores de coxa (isquiotibiais)","Glúteo máximo","Eretores da espinha (lombar)","Trapézio"]],
+ [/leg curl|hamstring curl/,["Posteriores de coxa (isquiotibiais)","Gastrocnêmio"]],
+ [/leg extension/,["Quadríceps (reto femoral e vastos)"]],
+ [/squat|lunge|leg press/,["Quadríceps","Glúteo máximo","Adutores da coxa"]],
+ [/overhead press|shoulder press|military press/,["Deltoide anterior e lateral","Tríceps","Trapézio superior"]],
+ [/lateral raise|side raise/,["Deltoide lateral","Trapézio superior"]],
+ [/front raise/,["Deltoide anterior","Peitoral superior"]],
+ [/rear delt|reverse fly/,["Deltoide posterior","Trapézio médio e romboides"]],
+ [/bicep curl|hammer curl|preacher curl/,["Bíceps braquial","Braquial","Antebraços"]],
+ [/tricep|skull crusher/,["Tríceps — cabeça lateral","Tríceps — cabeça longa"]],
+ [/calf raise|calf press/,["Gastrocnêmio (panturrilha)","Sóleo"]],
+ [/plank|crunch|sit[- ]?ups?|leg raise/,["Reto abdominal","Oblíquos","Transverso do abdômen"]],
+ [/hip thrust|glute bridge/,["Glúteo máximo","Posteriores de coxa (isquiotibiais)"]],
+ [/shrug/,["Trapézio superior","Pescoço"]],
  [/panturrilha.*(sentad|soleo)|soleo/,["Sóleo (panturrilha)","Gastrocnêmio"]],
  [/panturrilha|gemeos/,["Gastrocnêmio (panturrilha)","Sóleo"]],
  [/abdominal infra|infra na torre|elevacao de pernas|abdominal.*inferior/,["Reto abdominal inferior","Oblíquos","Flexores do quadril"]],
@@ -574,7 +592,7 @@ const MUSCLE_RULES=[
  [/meio terra|rack pull/,["Eretores da espinha (lombar)","Glúteo máximo","Posteriores de coxa (isquiotibiais)","Trapézio"]],
  [/terra sumo/,["Glúteo máximo","Quadríceps","Adutores da coxa","Eretores da espinha (lombar)","Trapézio"]],
  [/stiff|romeno|good morning/,["Posteriores de coxa (isquiotibiais)","Glúteo máximo","Eretores da espinha (lombar)"]],
- [/levantamento terra|terra/,["Glúteo máximo","Posteriores de coxa (isquiotibiais)","Eretores da espinha (lombar)","Quadríceps","Trapézio"]],
+ [/levantamento terra|terra/,["Posteriores de coxa (isquiotibiais)","Glúteo máximo","Eretores da espinha (lombar)","Quadríceps","Trapézio"]],
  [/elevacao de quadril|elevacao pelvica|hip thrust|ponte de gluteo/,["Glúteo máximo","Posteriores de coxa (isquiotibiais)","Quadríceps"]],
  [/abdutor|abducao/,["Glúteo médio (abdutores)","Glúteo máximo"]],
  [/adutor|aducao/,["Adutores da coxa","Glúteo máximo"]],
@@ -592,6 +610,7 @@ const MUSCLE_RULES=[
  [/remada baixa.*aberta|remada.*pegada aberta|remada cavalinho/,["Trapézio médio e romboides","Dorsais (latíssimo do dorso)","Deltoide posterior","Bíceps braquial"]],
  [/remada|serrote/,["Dorsais (latíssimo do dorso)","Trapézio médio e romboides","Deltoide posterior","Bíceps braquial"]],
  [/pullover/,["Dorsais (latíssimo do dorso)","Peitoral maior","Tríceps — cabeça longa"]],
+ [/triceps.*(pulley|corda|pushdown)|pushdown/,["Tríceps — cabeça lateral","Tríceps — cabeça longa"]],
  [/pulley|puxada|barra fixa|pulldown|pull up|chin up/,["Dorsais (latíssimo do dorso)","Bíceps braquial","Deltoide posterior","Trapézio"]],
  [/supino inclinado|crucifixo inclinado/,["Peitoral superior","Deltoide anterior","Tríceps"]],
  [/supino declinado|crucifixo declinado/,["Peitoral inferior","Deltoide anterior","Tríceps"]],
@@ -613,9 +632,33 @@ const MUSCLE_RULES=[
  [/braco/,["Bíceps braquial","Tríceps"]]
 ];
 function musclesForExercise(ex){
- const n=normalizeName(typeof ex==="string"?ex:ex?.name);
+ let n=normalizeName(typeof ex==="string"?ex:ex?.name);
+ // Typos e espaços colados: corrige o óbvio antes de mapear, sem inventar
+ n=n.replace(/\b(elvacao|elevcao)\b/g,"elevacao").replace(/\bflxora\b/g,"flexora")
+    .replace(/\btera\b/g,"terra").replace(/\bflxao\b/g,"flexao").replace(/\btrceps\b/g,"triceps").replace(/\bdubbell\b/g,"dumbbell")
+    .replace(/\b(legpress|barrafixa|tricepspulley|levantamentoterra|benchpress|supinoinclinado|supinoreto|cadeiraextensora|mesaflexora|elevacaolateral|elevacaofrontal|roscadireta|agachamentolivre|panturrilhaempe|crucifixoinvertido|meioterra)\b/g,
+      m=>({"legpress":"leg press","barrafixa":"barra fixa","tricepspulley":"triceps pulley","levantamentoterra":"levantamento terra","benchpress":"bench press","supinoinclinado":"supino inclinado","supinoreto":"supino reto","cadeiraextensora":"cadeira extensora","mesaflexora":"mesa flexora","elevacaolateral":"elevacao lateral","elevacaofrontal":"elevacao frontal","roscadireta":"rosca direta","agachamentolivre":"agachamento livre","panturrilhaempe":"panturrilha em pe","crucifixoinvertido":"crucifixo invertido","meioterra":"meio terra"}[m]||m));
  const firstPart=n.split("+")[0].trim();
  for(const [re,muscles] of MUSCLE_RULES){ if(re.test(firstPart)) return [...muscles]; }
+ // Fuzzy: typo/colado -> exercício conhecido mais próximo (biblioteca + aliases EN).
+ // Só aceita distância pequena; lixo continua "Corpo todo", sem inventar.
+ const canon=[...Object.values(LIBRARY).flat(),
+  "Bench Press","Incline Dumbbell Press","Push-ups","Barbell Row","Pull-ups","Lat Pulldown","Squat","Deadlift",
+  "Romanian Deadlift","Leg Press","Overhead Press","Lateral Raise","Bicep Curl","Tricep Pushdown","Plank",
+  "Face Pulls","Calf Raises","Leg Curl","Supino reto com barra","Tríceps pulley","Levantamento terra","Stiff"];
+ const spaceless=s=>s.replace(/[^a-z0-9]/g,"");
+ const target=spaceless(firstPart);
+ const lev=(x,y)=>{const d=Array.from({length:y.length+1},(_,i)=>i);
+   for(let i=1;i<=x.length;i++){let prev=d[0];d[0]=i;
+     for(let j=1;j<=y.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,prev+(x[i-1]===y[j-1]?0:1));prev=t;}}
+   return d[y.length];};
+ let best=null,bestD=99;
+ for(const c of canon){const cn=spaceless(normalizeName(c));const dist=lev(target,cn);
+   if(dist<bestD){bestD=dist;best=c;}}
+ if(best&&bestD<=Math.max(1,Math.floor(target.length/6))){
+   const bn=normalizeName(best);
+   for(const [re,muscles] of MUSCLE_RULES){ if(re.test(bn)) return [...muscles]; }
+ }
  return ["Corpo todo"];
 }
 function exerciseParts(ex){
