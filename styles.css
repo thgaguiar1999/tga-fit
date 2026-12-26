@@ -94,7 +94,7 @@ svg.chart{width:100%;height:150px;display:block}
    ============================================================ */
 :root{
   --ease-premium:cubic-bezier(.4,0,.2,1);      /* assinatura, 80% do app */
-  --ease-enter:cubic-bezier(.05,.7,.1,1);      /* MD3 emphasized: entrada desacelera */
+  --ease-enter:cubic-bezier(.32,.72,0,1);      /* MD3 emphasized: entrada desacelera */
   --ease-exit:cubic-bezier(.3,0,1,1);          /* saída acelera */
   --ease-settle:cubic-bezier(.22,1.18,.36,1);  /* overshoot mínimo: só sucesso/pop */
   --dur-quick:140ms; --dur-standard:320ms; --dur-slow:520ms;
@@ -495,3 +495,212 @@ img{max-width:100%}
 :root[data-theme="dark"] .bm-swatch.faded{background:color-mix(in srgb,#6b8aff 45%,#15181e);border-color:color-mix(in srgb,#6b8aff 55%,#15181e)}
 :root[data-theme="light"] .bm-swatch{background:#2447d6;border-color:#12245c}
 :root[data-theme="light"] .bm-swatch.faded{background:color-mix(in srgb,#2447d6 38%,#fff);border-color:color-mix(in srgb,#2447d6 45%,#fff)}
+
+/* ============================================================
+   TORTURA TOTAL + MOTOR MODERNO + VISUAL 2026 — 2026-12-26
+   HTML5 moderno: View Transitions, WAAPI, @starting-style,
+   scroll-driven animations, color-mix, container queries,
+   backdrop-filter. Fallback gracioso Safari/iPhone.
+   ============================================================ */
+html{overflow-x:clip;scroll-behavior:smooth}
+body{overflow-x:clip;min-height:100dvh;
+  background:
+    radial-gradient(1100px 520px at 85% -10%,color-mix(in srgb,var(--cobalt) 16%,transparent),transparent 62%),
+    radial-gradient(800px 460px at -15% 22%,color-mix(in srgb,var(--cobalt) 9%,transparent),transparent 60%),
+    var(--bg);
+  background-attachment:fixed;
+  font-family:ui-rounded,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:var(--cobalt);color:#fff}
+.app{width:100%;max-width:760px;padding-inline:max(16px,env(safe-area-inset-left))}
+.card,.hero,.ex-item,.onboard-card,.sheet-card{max-width:100%;min-width:0}
+.card{border-radius:26px;padding:19px;border-color:color-mix(in srgb,var(--line) 82%,transparent);
+  background:linear-gradient(165deg,color-mix(in srgb,var(--surface) 96%,#fff 4%),var(--surface));
+  box-shadow:0 1px 0 color-mix(in srgb,#fff 55%,transparent) inset,0 18px 44px -18px rgba(10,14,28,.22),0 4px 14px -6px rgba(10,14,28,.10)}
+:root[data-theme="dark"] .card{background:linear-gradient(165deg,color-mix(in srgb,var(--surface) 92%,#fff 8%),var(--surface));box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 22px 48px -18px rgba(0,0,0,.65)}
+.hero{border-radius:30px;padding:26px 24px;background:
+  radial-gradient(560px 300px at 92% -20%,rgba(67,99,255,.85),transparent 62%),
+  radial-gradient(420px 260px at -10% 115%,rgba(36,71,214,.5),transparent 60%),
+  linear-gradient(155deg,#171c2b,#0b0e16 72%);
+  box-shadow:0 30px 60px -22px rgba(8,12,30,.55),0 1px 0 rgba(255,255,255,.09) inset}
+.hero h1{letter-spacing:-.035em;text-wrap:balance}
+.hero p{text-wrap:pretty}
+h1,h2,h3{text-wrap:balance}
+.top{background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7);
+  border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);padding-top:calc(12px + env(safe-area-inset-top))}
+/* barra de progresso de rolagem — scroll-driven animation */
+.scroll-progress{position:fixed;top:0;left:0;height:3px;width:100%;z-index:90;transform-origin:0 50%;transform:scaleX(0);
+  background:linear-gradient(90deg,var(--cobalt),#7d9bff);pointer-events:none}
+@supports (animation-timeline:scroll()){
+  .scroll-progress{animation:scroll-prog linear both;animation-timeline:scroll(root block)}
+  @keyframes scroll-prog{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+/* View Transitions (motor nativo; fallback = render direto) */
+::view-transition-old(root){animation:vt-out 300ms cubic-bezier(.3,0,1,1) both}
+::view-transition-new(root){animation:vt-in 460ms cubic-bezier(.05,.7,.1,1) both}
+@keyframes vt-out{to{opacity:0;transform:translateY(-14px) scale(.992)}}
+@keyframes vt-in{from{opacity:0;transform:translateY(26px) scale(.994)}to{opacity:1;transform:none}}
+/* @starting-style: entrada de folhas/modais/banner sem JS */
+.sheet-card,.modal-card{transition:opacity 380ms cubic-bezier(.05,.7,.1,1),transform 460ms cubic-bezier(.05,.7,.1,1)}
+@starting-style{.sheet-card,.modal-card{opacity:0;transform:translateY(56px) scale(.97)}}
+.banner{transition:opacity 360ms ease,transform 420ms cubic-bezier(.05,.7,.1,1);border-radius:18px;
+  background:color-mix(in srgb,var(--cobalt-soft) 78%,transparent);backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5)}
+@starting-style{.banner{opacity:0;transform:translateY(-16px) scale(.98)}}
+.drawer{background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(28px) saturate(1.8);-webkit-backdrop-filter:blur(28px) saturate(1.8);
+  border-right:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-radius:0 30px 30px 0;
+  transition:transform 520ms cubic-bezier(.32,.72,.24,1)}
+.drawer-scrim{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet{background:rgba(5,7,12,.5);backdrop-filter:blur(10px) saturate(1.3);-webkit-backdrop-filter:blur(10px) saturate(1.3)}
+.sheet-card{border-radius:30px;border:1px solid color-mix(in srgb,var(--line) 80%,transparent);
+  background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(26px) saturate(1.7);-webkit-backdrop-filter:blur(26px) saturate(1.7);
+  box-shadow:0 36px 80px -24px rgba(0,0,0,.5);max-height:min(88dvh,760px);overflow:auto;overscroll-behavior:contain}
+/* alvos de toque >= 40px em tudo que clica */
+button,a.video,summary,.technique{min-height:40px}
+.ghost,.primary,.chip,.video{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-block:10px}
+.back{min-height:44px;display:inline-flex;align-items:center;padding:6px 10px 6px 0}
+.icon-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center}
+.technique{display:inline-flex;align-items:center;padding:8px 13px;min-height:40px}
+summary{min-height:44px;align-items:center}
+.mini-day{min-height:40px}
+.mini-cal-open{min-height:40px;padding:8px 6px}
+.cal button.day{min-height:44px}
+.next-ex-list button{min-height:46px}
+.library-list button{min-height:52px}
+.drawer-item{min-height:56px}
+.ex-item{min-height:68px;border-radius:22px}
+.next-main{min-height:52px}
+.search{min-height:52px;border-radius:18px;background:color-mix(in srgb,var(--bg) 82%,transparent)}
+input,select,textarea{max-width:100%}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible,summary:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--cobalt) 55%,transparent);outline-offset:2px}
+/* BUG DO PRINT: resumo do dia / histórico — nome em linha própria, séries quebram */
+.logline{display:block;padding:11px 0;border-bottom:1px dashed var(--line);font-size:14.5px;max-width:100%}
+.day-ex-name{display:block;font-weight:850;line-height:1.35;overflow-wrap:anywhere;word-break:normal;margin-bottom:7px}
+.day-ex-sets{display:flex;flex-wrap:wrap;gap:6px;max-width:100%}
+.set-pill{display:inline-flex;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:999px;
+  padding:5px 10px;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.hist-line{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start}
+.hist-date{font-weight:900;color:var(--cobalt);white-space:nowrap;padding-top:5px;font-variant-numeric:tabular-nums}
+.hist-del{position:static}
+.day-detail summary{font-size:15.5px;line-height:1.4;overflow-wrap:anywhere;padding-block:6px}
+details{max-width:100%}
+.nowrap{white-space:normal}
+/* números tabulares, volume com gradiente cobalto */
+.volume-value,.metric b,.timer-display,.pr b{font-variant-numeric:tabular-nums}
+.volume-value{background:linear-gradient(92deg,var(--cobalt),#7d9bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.primary{background:linear-gradient(160deg,#3557e8,var(--cobalt) 55%,#1c38b4);box-shadow:0 12px 26px -10px color-mix(in srgb,var(--cobalt) 75%,transparent)}
+:root[data-theme="dark"] .primary{background:linear-gradient(160deg,#8fabff,#5b7df2 55%,#3557d6);color:#0b1020}
+.chip.active{background:linear-gradient(160deg,#3557e8,var(--cobalt));border-color:transparent}
+.mini-day.done,.cal button.day.done{background:linear-gradient(160deg,#3557e8,var(--cobalt));border-color:transparent}
+.ex-num{background:linear-gradient(160deg,#232a3d,#0e1220);box-shadow:0 8px 18px -8px rgba(0,0,0,.5)}
+.avatar{box-shadow:0 10px 24px -10px color-mix(in srgb,var(--cobalt) 70%,transparent)}
+/* gráfico: linha com brilho contido */
+.chart-line{filter:drop-shadow(0 5px 10px color-mix(in srgb,var(--cobalt) 38%,transparent))}
+/* timer com anel SVG */
+.timer-ring-wrap{position:relative;width:216px;height:216px;margin:6px auto 2px;display:grid;place-items:center}
+.timer-ring{position:absolute;inset:0;transform:rotate(-90deg)}
+.timer-ring circle{fill:none;stroke-width:9;stroke-linecap:round}
+.timer-ring .ring-bg{stroke:var(--line)}
+.timer-ring .ring-fg{stroke:var(--cobalt);transition:stroke-dashoffset 950ms linear}
+.timer-ring-wrap .timer-display{margin:0;font-size:52px}
+/* estados vazios bonitos */
+.chart-empty{background:color-mix(in srgb,var(--bg) 70%,transparent);border-radius:20px;padding:26px 18px}
+/* container queries: cartão estreito empilha métricas */
+.volume-card{container-type:inline-size}
+@container (max-width:340px){.volume-metrics{grid-template-columns:1fr 1fr}.volume-value{font-size:34px}}
+/* cascata mais visível (WAAPI reforça no JS) */
+@keyframes rise-big{from{opacity:0;transform:translateY(30px) scale(.985)}to{opacity:1;transform:none}}
+.view>.card,.view>.hero,.onboard-grid>.onboard-card{animation:rise-big 620ms cubic-bezier(.05,.7,.1,1) both}
+.view>.card:nth-of-type(2){animation-delay:90ms}.view>.card:nth-of-type(3){animation-delay:160ms}
+.view>.card:nth-of-type(4){animation-delay:230ms}.view>.card:nth-of-type(n+5){animation-delay:300ms}
+@media(max-width:430px){.hero{padding:23px 20px;border-radius:26px}.card{padding:17px;border-radius:23px}
+  .hist-line{grid-template-columns:auto 1fr auto;gap:8px}.timer-ring-wrap{width:196px;height:196px}}
+@media(max-width:340px){.hist-line{grid-template-columns:1fr auto}.hist-date{grid-column:1}.hist-del{grid-column:2;grid-row:1}
+  .hist-line .day-ex-sets{grid-column:1/3}.metrics{gap:6px}}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
+  .scroll-progress{display:none}
+  .timer-ring .ring-fg{transition:none}
+}
+
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .card{background:linear-gradient(165deg,color-mix(in srgb,var(--surface) 92%,#fff 8%),var(--surface));box-shadow:0 1px 0 rgba(255,255,255,.06) inset,0 22px 48px -18px rgba(0,0,0,.65)}}
+
+/* Taste Skill + Impeccable (craft-floor/animate/polish/harden) aplicados:
+   - sem texto em gradiente (peso/tamanho fazem hierarquia)
+   - sem kicker/eyebrow acima de título
+   - vidro só onde é funcional (topo, drawer, folha), não decoração
+   - superfícies do navegador temáticas: seleção, caret, scrollbar, foco
+   - dashboard: começar dentro da tarefa, rótulo+valor+unidade juntos */
+.volume-value{background:none;-webkit-background-clip:initial;color:var(--cobalt)}
+.kicker{display:none!important}
+input,textarea{caret-color:var(--cobalt)}
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--cobalt) 45%,transparent) transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--cobalt) 40%,transparent);border-radius:99px}
+a{text-underline-offset:3px}
+.metric span,.chart-chip small{letter-spacing:.01em}
+
+/* Motion visível: correções da auditoria (easing espalhado, amplitude, toque) */
+button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@keyframes cell-pop{from{opacity:0;transform:translateY(10px) scale(.78)}60%{opacity:1;transform:scale(1.07)}to{opacity:1;transform:none}}
+.mini-day{animation:cell-pop 440ms var(--ease-enter) both}
+.mini-cal .mini-day:nth-child(7n+1){animation-delay:0ms}.mini-cal .mini-day:nth-child(7n+2){animation-delay:35ms}
+.mini-cal .mini-day:nth-child(7n+3){animation-delay:70ms}.mini-cal .mini-day:nth-child(7n+4){animation-delay:105ms}
+.mini-cal .mini-day:nth-child(7n+5){animation-delay:140ms}.mini-cal .mini-day:nth-child(7n+6){animation-delay:175ms}
+.mini-cal .mini-day:nth-child(7n){animation-delay:210ms}
+.next-toggle[aria-expanded="true"]{background:var(--cobalt);color:#fff;border-color:var(--cobalt)}
+.ex-item .drawer-chev{transition:transform 240ms var(--ease-premium)}
+.ex-item:active .drawer-chev{transform:translateX(4px)}
+body.no-anim *,body.no-anim *::before,body.no-anim *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-delay:0ms!important;transition-delay:0ms!important}
+  .hero::before,.hero::after,.pr::after{animation:none!important}
+}
+
+/* LIMITE DURO Thiago: minimalista e clean vence. Refinamento sutil apenas.
+   Sem enfeite, sem vidro exagerado, sem gradiente chamativo, sombra leve. */
+body{background:var(--bg)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px;
+  box-shadow:0 1px 2px rgba(16,19,25,.04),0 10px 28px -18px rgba(16,19,25,.14)}
+.hero{background:#101319;border-radius:26px;box-shadow:0 18px 40px -24px rgba(8,12,30,.45)}
+.hero::after{opacity:.55}
+.top{background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3)}
+.drawer{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:0 26px 26px 0}
+.sheet{background:rgba(5,7,12,.48);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+.sheet-card{background:var(--surface);backdrop-filter:none;-webkit-backdrop-filter:none;border-radius:26px;
+  box-shadow:0 24px 56px -24px rgba(0,0,0,.38)}
+.banner{background:var(--cobalt-soft);backdrop-filter:none;-webkit-backdrop-filter:none}
+.primary{background:var(--cobalt);box-shadow:none;color:#fff}
+:root[data-theme="dark"] .primary{background:#3557d6;color:#fff}
+.chip.active{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
+.mini-day.done,.cal button.day.done{background:var(--cobalt);color:#fff}
+.ex-num{background:#101319;box-shadow:none}
+.avatar{box-shadow:none}
+.chart-line{filter:none}
+.scroll-progress{height:2px;background:var(--cobalt)}
+.ex-item{box-shadow:0 1px 2px rgba(16,19,25,.04)}
+
+/* Correções da auditoria dos agentes (contraste, corte, estados) */
+.metric span{color:var(--muted)}
+.hero .metric span{color:#c7cedb}
+button:disabled{opacity:.45;cursor:not-allowed}
+.set-pill{white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.next-ex-list button small{white-space:normal;text-align:right;overflow-wrap:anywhere}
+.chart-chip b{white-space:normal;overflow-wrap:anywhere}
+.drawer-profile .sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:44vw}
+.banner,.modal-card h2,.video{overflow-wrap:anywhere}
+.mini-day.future{opacity:.75}
+.timer-settings label{min-height:40px}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .primary,:root:not([data-theme="light"]) .chip.active,
+  :root:not([data-theme="light"]) .mini-day.done,:root:not([data-theme="light"]) .cal button.day.done,
+  :root:not([data-theme="light"]) .next-toggle[aria-expanded="true"]{background:#3557d6;color:#fff}
+}
+@media(max-width:360px){
+  .top{gap:8px;padding-inline:12px}
+  .top-actions{gap:6px}
+  .top-actions .ghost{padding-inline:10px;font-size:13.5px;white-space:nowrap}
+  .profile-name{max-width:34vw}
+  .form{grid-template-columns:1fr}
+}
