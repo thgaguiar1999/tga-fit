@@ -143,13 +143,13 @@ function renderProfileHead(){
     </button>
     <div class="profile-text">
       <button id="nameBtn" class="profile-name" type="button" title="Editar nome">${esc(profile.display_name||"Seu nome")}</button>
-      <div class="sub">Dashboard de treino · v3.0</div>
+      <div class="sub">v3.0</div>
     </div>
     <input id="avatarInput" type="file" accept="image/*" hidden>`;
   $("#avatarBtn").addEventListener("click",openDrawer);
   $("#avatarInput").addEventListener("change",onAvatarChosen);
   $("#nameBtn").addEventListener("click",async()=>{
-    const name=prompt("Como você quer aparecer no dashboard?",profile.display_name||"");
+    const name=prompt("Como você quer aparecer no app?",profile.display_name||"");
     if(name===null) return;
     if(isBlockedName(name)){showBanner("Esse nome não pode ser usado aqui.");return}
     profile.display_name=clamp(name.trim(),80)||"Seu nome";
@@ -176,7 +176,7 @@ function renderDrawer(){
        <span class="avatar-plus">+</span>
      </button>
      <div class="profile-text"><div class="profile-name-static">${esc(profile.display_name||"Seu nome")}</div>
-     <div class="sub">${user?esc(user.email||"Conta Google"):"Dashboard de treino · v3.0"}</div></div>
+     <div class="sub">${user?esc(user.email||"Conta Google"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
    <nav class="drawer-nav" aria-label="Menu principal">
@@ -1299,7 +1299,7 @@ function onboardingHTML(){
  const hero=replacingWorkout
   ?`<div class="hero onboard-hero"><div class="kicker">Novo treino</div><h1>Adicionar novo treino</h1><p>Importe ou monte o próximo treino. Antes de substituir, você confirma: o atual fica no Histórico de treinos da sua conta e nenhuma carga registrada é apagada.</p>
     <button class="ghost" id="cancelNewWorkout" type="button">‹ Voltar ao treino atual</button></div>`
-  :`<div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu dashboard nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>`;
+  :`<div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu app nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>`;
  return `<section class="view onboarding">${hero}${body}</section>`;
 }
 function reviewHTML(manual=false){
@@ -2470,7 +2470,7 @@ function openSettings(){
   const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
  });
- $("#clearName").addEventListener("click",async()=>{if(!confirm("Apagar seu nome do dashboard?"))return;profile.display_name="Seu nome";document.body.classList.remove("secret-theme");easterShownFor="";await saveProfile();closeModal();showBanner("Nome apagado.",true)});
+ $("#clearName").addEventListener("click",async()=>{if(!confirm("Apagar seu nome do app?"))return;profile.display_name="Seu nome";document.body.classList.remove("secret-theme");easterShownFor="";await saveProfile();closeModal();showBanner("Nome apagado.",true)});
 }
 function maybeWhatsNew(){
  try{
