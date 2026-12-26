@@ -287,3 +287,7 @@ body.secret-theme .hero::after{background:radial-gradient(circle,rgba(214,51,132
 body.secret-theme .profile-name::before{content:"♛ ";color:#d63384}
 @media(max-width:520px){.draft-fields{grid-template-columns:1fr}.onboard-card{padding:17px}.body-map{align-items:flex-start}}
 @media (prefers-reduced-motion:reduce){.pixel-avatar,.secret-rain,body.timer-flash{animation:none!important}}
+/* Auditoria: tema manual, busca com limpar */
+:root[data-theme="light"]{--bg:#f5f6f8;--surface:#fff;--ink:#101319;--muted:#5b6472;--line:#e3e6ec;--cobalt:#2447d6;--cobalt-soft:#e4eaff}
+:root[data-theme="dark"]{--bg:#0b0d10;--surface:#151922;--ink:#f2f4f8;--muted:#9aa3b2;--line:#262c38;--cobalt:#7d9bff;--cobalt-soft:#1b2440}
+.search-row{display:flex;gap:8px;align-items:center}.search-row .search{flex:1;min-width:0}
