@@ -18,6 +18,7 @@ function isoOf(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,
 function addDays(iso,n){ const d=parseISO(iso); d.setDate(d.getDate()+n); return isoOf(d); }
 
 const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MUTANT='<svg class="mutant" viewBox="0 0 120 110" aria-hidden="true" focusable="false"><path d="M28 38 L14 14 L40 26 Z" fill="#2f5bff"/><path d="M92 38 L106 14 L80 26 Z" fill="#2f5bff"/><rect x="24" y="30" width="72" height="62" rx="24" fill="#2f5bff"/><circle cx="44" cy="56" r="6" fill="#0b0e14"/><circle cx="76" cy="56" r="6" fill="#0b0e14"/><path d="M40 76 Q60 88 80 76 L74 76 L69 84 L63 76 L57 84 L51 76 L46 84 Z" fill="#0b0e14"/></svg>';
 const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
 function confettiFrom(el){
   const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
@@ -1065,7 +1066,7 @@ async function saveSet(ex,load,reps,label,force=false){
   if(busy)return; reps=clamp(String(reps||"").trim(),30); label=clamp(String(label||"").trim(),20)||"1";
   if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return}
   if(!force&&load>mutantThreshold(ex)){
-    showModal("Carga de mutante?",`<p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
+    showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
       `<button class="primary" id="mutantConfirm" type="button">Registrar mesmo assim</button>`);
     $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true)});
     return;
