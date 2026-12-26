@@ -629,10 +629,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
    sutis, principal azul vivo e opaco, secundário azul translúcido
    (48% sobre o neutro) para a hierarquia ficar nítida. Claro: idem.
    Só no detalhe do exercício. */
-.bodymap-card{--bm-primary:#1763ff;--bm-secondary:#315fc9;--bm-secondary-opacity:.48;--bm-sil:#dfe6f1;--bm-neutral:#ccd7e8;--bm-line:#9fb0c8;--bm-outline:#8fa2bc;--bm-label:#5b6472;border-radius:16px;padding:18px 16px 16px;text-align:left}
-@media (prefers-color-scheme:dark){.bodymap-card{--bm-sil:#232a35;--bm-neutral:#2b3341;--bm-line:#161c25;--bm-outline:#454f60;--bm-label:#8a93a3}}
-:root[data-theme="dark"] .bodymap-card{--bm-sil:#232a35;--bm-neutral:#2b3341;--bm-line:#161c25;--bm-outline:#454f60;--bm-label:#8a93a3}
-:root[data-theme="light"] .bodymap-card{--bm-sil:#dfe6f1;--bm-neutral:#ccd7e8;--bm-line:#9fb0c8;--bm-outline:#8fa2bc;--bm-label:#5b6472}
+.bodymap{--bm-primary:#1763ff;--bm-secondary:#315fc9;--bm-secondary-opacity:.48;--bm-sil:#dfe6f1;--bm-neutral:#ccd7e8;--bm-line:#9fb0c8;--bm-outline:#8fa2bc;--bm-label:#5b6472;text-align:left;margin-bottom:12px}
+@media (prefers-color-scheme:dark){.bodymap{--bm-sil:#232a35;--bm-neutral:#2b3341;--bm-line:#161c25;--bm-outline:#454f60;--bm-label:#8a93a3}}
+:root[data-theme="dark"] .bodymap{--bm-sil:#232a35;--bm-neutral:#2b3341;--bm-line:#161c25;--bm-outline:#454f60;--bm-label:#8a93a3}
+:root[data-theme="light"] .bodymap{--bm-sil:#dfe6f1;--bm-neutral:#ccd7e8;--bm-line:#9fb0c8;--bm-outline:#8fa2bc;--bm-label:#5b6472}
 .body-map{max-width:360px;margin:0 auto}
 .body-map svg{width:100%;max-width:360px;height:auto;display:block;margin:0 auto}
 .bm-sil{fill:var(--bm-sil)}
@@ -928,3 +928,5 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .set-actions button:disabled{opacity:.55}
 .set-form .save-feedback{grid-column:1/-1}
 @media (prefers-reduced-motion:reduce){.set-square{transition:none}}
+
+.detail-view .video-row{margin-top:12px}
