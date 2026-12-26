@@ -6,6 +6,8 @@ const sb = configured && window.supabase ? window.supabase.createClient(CFG.SUPA
 const PROTECTED = new Set(["2026-12-25","2026-12-26","2026-12-27"]);
 const $ = s => document.querySelector(s);
 const safeUrl=u=>{const v=String(u||"").trim();return /^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v)?v:""};
+const safeVideoUrl=u=>{const v=safeUrl(u);return /^https:\/\/(www\.)?instagram\.com\//i.test(v)?v:""};
+document.addEventListener("error",e=>{if(e.target&&e.target.tagName==="IMG")e.target.remove()},true);
 const clamp=(v,n)=>String(v??"").slice(0,n);
 let busy=false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -135,7 +137,7 @@ function renderProfileHead(){
   const el=$("#profileHead"); if(!el) return;
   el.innerHTML=`
     <button id="avatarBtn" class="avatar" type="button" aria-label="Abrir menu" title="Menu" aria-haspopup="true">
-      ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" onerror="this.remove()" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
+      ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
       <span class="avatar-plus">☰</span>
     </button>
     <div class="profile-text">
@@ -169,7 +171,7 @@ function renderDrawer(){
   d.innerHTML=`
    <div class="drawer-profile">
      <button id="drawerAvatar" class="avatar drawer-avatar" type="button" aria-label="Trocar foto de perfil" title="Trocar foto">
-       ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" onerror="this.remove()" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
+       ${safeUrl(profile.avatar_url)?`<img src="${esc(safeUrl(profile.avatar_url))}" alt="Foto de perfil">`:`<span>${esc(initials(profile.display_name))}</span>`}
        <span class="avatar-plus">+</span>
      </button>
      <div class="profile-text"><div class="profile-name-static">${esc(profile.display_name||"Seu nome")}</div>
@@ -452,7 +454,7 @@ function videoForExercise(name){
  return null;
 }
 function withVideo(e){
- if(safeUrl(e.video_url))return e;
+ if(safeVideoUrl(e.video_url))return e;
  const v=videoForExercise(e.name);
  return v?{...e,video_url:v.url,video_author:v.author}:e;
 }
@@ -792,8 +794,7 @@ function onboardingHTML(){
    <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
   </div>
-  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}
-  <details class="seed-discreet"><summary>Sou o Thiago, importar meu treino</summary><p>Opção pessoal para migrar o treino já existente.</p><button class="ghost" id="seedImport" type="button" ${sb&&!user?"disabled":""}>Importar meu treino</button></details>`;
+  ${sb&&!user?`<div class="card login-card"><h2>Entre para salvar na sua conta</h2><p class="muted">Seu treino fica ligado ao seu e-mail e só você enxerga.</p><button class="primary" id="onboardLogin" type="button">Entrar com Google</button></div>`:""}`;
  }else if(onboardingStep==="pdf"){
   body=`<div class="card onboard-panel"><button class="back" data-onboard="choose" type="button">‹ Voltar</button><h2>Importar PDF com texto</h2>
   <p class="muted">O arquivo é lido no seu aparelho. Só PDF com texto selecionável é reconhecido; ficha em foto/imagem escaneada não tem texto pra ler — nesse caso use o caminho da sua IA, que lê a imagem.</p>
@@ -871,7 +872,7 @@ function setDraftFromParsed(parsed,source){
 async function saveDraft(){ if(busy)return; busy=true; try{await saveDraftInner()}finally{busy=false} }
 async function saveDraftInner(){
  syncDraftFromInputs();
- draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeUrl(e.video_url)||(videoForExercise(e.name)?.url||""),video_author:clamp(e.video_author,60)||(videoForExercise(e.name)?.author||"")})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeVideoUrl(e.video_url)||(videoForExercise(e.name)?.url||""),video_author:clamp(e.video_author,60)||(videoForExercise(e.name)?.author||"")})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
  if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
@@ -894,7 +895,7 @@ function loadPdfJs(){
  if(pdfJsPromise)return pdfJsPromise;
  pdfJsPromise=new Promise((resolve,reject)=>{
   const script=document.createElement("script");
-  script.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+  script.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";script.integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e";script.crossOrigin="anonymous";
   script.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";resolve(window.pdfjsLib)};
   script.onerror=()=>{pdfJsPromise=null;reject(new Error("Não consegui carregar o leitor de PDF. Confira a conexão e tente de novo."))};
   document.head.appendChild(script);
@@ -1124,7 +1125,7 @@ function exerciseDetailHTML(ex){
     <div class="card"><h2>Execução</h2>
       ${bodyMapCardHTML(ex)}
       ${ex.technique?`<p class="meta detail-meta">Técnica: ${techniqueHTML(ex.technique)}</p>`:""}
-      ${safeUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||videoForExercise(ex.name)?.author||"")}</a><button class="ghost" data-copy-video="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
+      ${safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener noreferrer">Ver execução · ${esc(ex.video_author||videoForExercise(ex.name)?.author||"")}</a><button class="ghost" data-copy-video="${esc(safeVideoUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
       <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
       ${partVideosHTML(ex)}
     </div>
@@ -1550,7 +1551,7 @@ async function bindAuth(){
   btn.addEventListener("click",async()=>{
     if(btn.disabled)return; btn.disabled=true;
     try{
-      if(user){ await sb.auth.signOut(); location.reload(); }
+      if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs"].forEach(k=>localStorage.removeItem(k))}catch(e){} await sb.auth.signOut(); location.reload(); }
       else { const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
         if(error) showBanner("Não consegui abrir o login com Google: "+esc(error.message)); }
     }catch(e){ showBanner("Erro no login: "+esc(e.message||e)); }
@@ -1562,7 +1563,7 @@ async function bindAuth(){
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
       tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";closeModal();closeDrawer();
-      try{localStorage.removeItem("tga-profile");localStorage.removeItem("tga-workout-meta")}catch(e){}
+      try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs"].forEach(k=>localStorage.removeItem(k))}catch(e){}
       workoutMeta={};renderProfileHead();render(); }
   });
 }
@@ -1577,7 +1578,7 @@ const PART_VIDEOS={
 function partVideosHTML(ex){
  const parts=PART_VIDEOS[normalizeName(ex.name)]||[];
  if(!parts.length)return "";
- return `<div class="row">${parts.map(v=>`<a class="video" href="${v.url}" target="_blank" rel="noopener">${esc(v.label)} · ${esc(v.author)}</a><button class="ghost" data-copy-video="${v.url}" type="button">Copiar link</button>`).join("")}</div>`;
+ return `<div class="row">${parts.map(v=>`<a class="video" href="${v.url}" target="_blank" rel="noopener noreferrer">${esc(v.label)} · ${esc(v.author)}</a><button class="ghost" data-copy-video="${v.url}" type="button">Copiar link</button>`).join("")}</div>`;
 }
 const BLOCKED_WORDS=["porra","caralho","puta","merda","foda","buceta","piroca","viado","bicha","macaco","crioulo","retardado","aleijado"];
 function isBlockedName(v){const n=normalizeName(v);return BLOCKED_WORDS.some(w=>new RegExp("(^|[^a-z])"+w+"([^a-z]|$)").test(n))}
