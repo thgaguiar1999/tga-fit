@@ -1165,7 +1165,17 @@ function bindExerciseActions(scope){
   showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
  }));
  scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
-  const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(ex) await saveSet(ex,Number(lastLoadFor(ex)),"",null);
+  if(btn.disabled)return; btn.disabled=true;
+  try{
+   const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(!ex)return;
+   const slot=document.getElementById("reg-"+CSS.escape(ex.name));
+   const formOpen=!!(slot&&slot.querySelector("form"));
+   await saveSet(ex,Number(lastLoadFor(ex)),"",null,false,formOpen?{onSaved:({label,load:savedLoad})=>{
+     const numEl=slot.querySelector(".set-num"), ncEl=slot.querySelector("input[name=nocount]"), fb=slot.querySelector(".save-feedback");
+     if(ncEl)ncEl.checked=false; if(numEl)numEl.textContent=String(nextSetNumber(ex));
+     if(fb)fb.textContent=`✓ Série ${label} registrada · ${savedLoad} kg.`;
+   }}:undefined);
+  }finally{btn.disabled=false}
  }));
   scope.querySelectorAll("[data-register]").forEach(btn=>btn.addEventListener("click",()=>{
     const ex=exercises.find(e=>e.name===btn.dataset.register); if(!ex) return;
@@ -1177,6 +1187,7 @@ function bindExerciseActions(scope){
       <div class="set-row"><span class="set-label">Série <b class="set-num">${nextSetNumber(ex)}</b></span>
       <label class="nocount"><span>Não contar</span><input name="nocount" type="checkbox" role="switch" aria-label="Não contar esta série"><span class="switch" aria-hidden="true"></span></label></div>
       <button class="primary" type="submit">Salvar série de hoje</button>
+      <p class="small save-feedback" aria-live="polite"></p>
     </form>`;
     if(!REDUCED)try{ slot.querySelector("form").animate([{opacity:0,transform:"translateY(8px)"},{opacity:1,transform:"none"}],{duration:320,easing:"cubic-bezier(.32,.72,0,1)"}); }catch(e){}
     const nc=slot.querySelector("input[name=nocount]"), numEl=slot.querySelector(".set-num");
@@ -1184,39 +1195,56 @@ function bindExerciseActions(scope){
     slot.querySelector("input[name=load]")?.focus({preventScroll:true});
     slot.querySelector("form").addEventListener("submit",async ev=>{
       ev.preventDefault();
-      const btn=ev.target.querySelector("button[type=submit]"); if(btn.disabled) return; btn.disabled=true;
-      const f=new FormData(ev.target);
+      const form=ev.target, btn=form.querySelector("button[type=submit]");
+      if(btn.disabled||form.dataset.saving) return; btn.disabled=true; form.dataset.saving="1";
+      const f=new FormData(form);
       const raw=String(f.get("load")||"").trim().replace(/\s/g,"").replace(",",".");
       const load=/^\d+(\.\d{1,2})?$/.test(raw)?Number(raw):NaN;
-      await saveSet(ex,load,String(f.get("reps")||""),f.get("nocount")?"—":null);
-      btn.disabled=false;
+      try{
+        await saveSet(ex,load,String(f.get("reps")||""),f.get("nocount")?"—":null,false,{onSaved:({label,load:savedLoad,previousPR})=>{
+          // Mantém o menu aberto: só avança o número, reseta o toggle e dá feedback curto.
+          if(nc) nc.checked=false;
+          if(numEl){ numEl.textContent=String(nextSetNumber(ex));
+            if(!REDUCED)try{numEl.animate([{opacity:.3,transform:"translateY(4px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){} }
+          const fb=form.querySelector(".save-feedback");
+          if(fb) fb.textContent=(previousPR&&savedLoad>previousPR)?`✓ Novo recorde: ${savedLoad} kg. Série ${nextSetNumber(ex)} pronta.`
+            :label==="—"?`✓ Registrado sem contar. Série ${nextSetNumber(ex)} pronta.`
+            :`✓ Série ${label} registrada · ${savedLoad} kg.`;
+          const repsInput=form.querySelector("input[name=reps]"); if(repsInput) repsInput.value="";
+          const loadInput=form.querySelector("input[name=load]"); loadInput?.focus({preventScroll:true}); loadInput?.select?.();
+        }});
+      }finally{ btn.disabled=false; delete form.dataset.saving; }
     });
   }));
 }
 
-async function saveSet(ex,load,reps,label,force=false){
-  if(busy)return; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
-  if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return}
+async function saveSet(ex,load,reps,label,force=false,opts){
+  if(busy)return false; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
+  if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return false}
   if(!force&&load>mutantThreshold(ex)){
     showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
       `<button class="primary" id="mutantConfirm" type="button">Registrar mesmo assim</button>`);
-    $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true)});
-    return;
+    $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true,opts)});
+    return false;
   }
-  busy=true; try{ await saveSetInner(ex,load,reps,label); }finally{busy=false} }
-async function saveSetInner(ex,load,reps,label){
+  busy=true; try{ return await saveSetInner(ex,load,reps,label,opts); }finally{busy=false} }
+async function saveSetInner(ex,load,reps,label,opts){
   const previousPR=prOf(ex);
   const row={date:todayISO(),workout:ex.workout,exercise_name:ex.name,key:ex.key,set_label:label||"1",load_kg:load,reps:reps||"",notes:null};
   if(sb&&user){
-    const {data,error}=await sb.from("logs").insert({user_id:user.id,...row}).select().single();
-    if(error){showBanner("Erro ao salvar: "+esc(error.message));return}
+    let result; try{ result=await sb.from("logs").insert({user_id:user.id,...row}).select().single(); }
+    catch(e){showBanner("Erro de rede ao salvar: "+esc(e.message||e)+". Confira a conexão e tente de novo.");return false}
+    const {data,error}=result;
+    if(error){showBanner("Erro ao salvar: "+esc(error.message));return false}
     logs.push(data);
   }else if(!sb){
     logs.push(row); saveLocalData();
-  }else{showBanner("Entre com Google para registrar na sua conta.");return}
+  }else{showBanner("Entre com Google para registrar na sua conta.");return false}
+  if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); return true; }
   render();
   if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
   else showBanner(label==="—"?`✓ Registrado sem contar série: ${esc(ex.name)} · ${load} kg.`:`✓ Série ${esc(label)} registrada: ${esc(ex.name)} · ${load} kg.`,true);
+  return true;
 }
 function streakPhrase(){
  const name=profile.display_name&&profile.display_name!=="Seu nome"?profile.display_name.split(" ")[0]:"";
