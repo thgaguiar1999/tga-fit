@@ -18,6 +18,39 @@ function isoOf(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,
 function addDays(iso,n){ const d=parseISO(iso); d.setDate(d.getDate()+n); return isoOf(d); }
 
 const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
+function confettiFrom(el){
+  const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  if(REDUCED){try{el.animate([{transform:"scale(1)"},{transform:"scale(1.25)"},{transform:"scale(1)"}],{duration:10})}catch(e){} return;}
+  const cv=document.createElement("canvas");cv.className="confetti-canvas";cv.width=innerWidth*devicePixelRatio;cv.height=innerHeight*devicePixelRatio;
+  cv.style.width=innerWidth+"px";cv.style.height=innerHeight+"px";document.body.appendChild(cv);
+  const ctx=cv.getContext("2d");ctx.scale(devicePixelRatio,devicePixelRatio);
+  const colors=["#d4af37","#f2d06b","#2f5bff","#7494dd"];
+  const parts=Array.from({length:42},(_,i)=>{const a=Math.random()*Math.PI*2,v=2.2+Math.random()*4.2;
+    return{x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-3.2,s:3+Math.random()*4,c:colors[i%4],rot:Math.random()*6.28,vr:(Math.random()-.5)*.3,star:i%3===0};});
+  const t0=performance.now();
+  (function frame(t){const k=(t-t0)/1100;ctx.clearRect(0,0,innerWidth,innerHeight);
+    parts.forEach(pt=>{pt.x+=pt.vx;pt.y+=pt.vy;pt.vy+=.16;pt.vx*=.985;pt.rot+=pt.vr;
+      ctx.save();ctx.translate(pt.x,pt.y);ctx.rotate(pt.rot);ctx.globalAlpha=Math.max(0,1-k);ctx.fillStyle=pt.c;
+      if(pt.star){ctx.beginPath();for(let j=0;j<10;j++){const rr=j%2?pt.s*.45:pt.s,aa=j*Math.PI/5-Math.PI/2;ctx[j?"lineTo":"moveTo"](Math.cos(aa)*rr,Math.sin(aa)*rr);}ctx.closePath();ctx.fill();}
+      else ctx.fillRect(-pt.s/2,-pt.s/3,pt.s,pt.s*.66);
+      ctx.restore();});
+    if(k<1)requestAnimationFrame(frame);else cv.remove();})(t0);
+}
+let trophySuppressClick=false;
+document.addEventListener("pointerdown",e=>{
+  const el=e.target.closest&&e.target.closest("[data-trophy]");if(!el)return;
+  const x0=e.clientX,y0=e.clientY;let fired=false;
+  const timer=setTimeout(()=>{fired=true;trophySuppressClick=true;confettiFrom(el);
+    if(navigator.vibrate)try{navigator.vibrate(12)}catch(err){}
+    setTimeout(()=>trophySuppressClick=false,600);},450);
+  const cancel=ev=>{if(ev.type==="pointermove"&&Math.hypot(ev.clientX-x0,ev.clientY-y0)<10)return;
+    clearTimeout(timer);["pointerup","pointercancel","pointermove","scroll"].forEach(t=>removeEventListener(t,cancel,true));};
+  ["pointerup","pointercancel","pointermove","scroll"].forEach(t=>addEventListener(t,cancel,true));
+},{passive:true});
+document.addEventListener("click",e=>{if(trophySuppressClick&&e.target.closest&&e.target.closest("[data-trophy]")){e.preventDefault();e.stopPropagation();}},true);
+document.addEventListener("contextmenu",e=>{if(e.target.closest&&e.target.closest("[data-trophy]"))e.preventDefault();});
+
 function countUp(el,target,dur=900,fmt){
   if(!el) return;
   const format=fmt||(v=>String(Math.round(v)));
@@ -334,12 +367,12 @@ function chartSVG(ex){
     </g>`;
   }).join("");
   const delta=last.max-first.max;
-  const deltaTxt=pts.length<2?"1 sessão registrada":(delta>0?`+${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:delta<0?`${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:"mesma carga desde o início");
+  const deltaTxt=pts.length<2?"1 sessão registrada":(delta>0?`+${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:delta<0?`${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:"—");
   const lastLabelX=Math.min(Math.max(x(pts.length-1),L+34),W-R-34);
   return `<div class="chart-wrap">
     <div class="chart-summary">
       <span class="chart-chip"><small>Última</small><b>${fmtKg(last.max)}</b></span>
-      <span class="chart-chip pr-chip"><small>♛ Recorde</small><b>${fmtKg(pr)}</b></span>
+      <span class="chart-chip pr-chip"><small>${TROPHY} Recorde</small><b>${fmtKg(pr)}</b></span>
       <span class="chart-chip"><small>Evolução</small><b>${esc(deltaTxt)}</b></span>
     </div>
     <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Progressão de carga de ${esc(ex.name)}: última ${esc(fmtKg(last.max))}, recorde ${esc(fmtKg(pr))}">
@@ -351,7 +384,7 @@ function chartSVG(ex){
       <text class="chart-lastlabel" x="${lastLabelX}" y="${Math.max(16,y(last.max)-14)}" text-anchor="middle">${fmtKg(last.max)}</text>
       ${xlabels}
     </svg>
-    <p class="chart-readout" aria-live="polite"><b>${esc(fmtDate(last.date))}</b> · ${esc(fmtKg(last.max))}${last.max===pr?" · ♛ recorde":""} <span>— toque num ponto para ver a sessão</span></p>
+    <p class="chart-readout" aria-live="polite"><b>${esc(fmtDate(last.date))}</b> · ${esc(fmtKg(last.max))}${last.max===pr?" · recorde":""} <span>— toque num ponto para ver a sessão</span></p>
     ${pts.length<2?`<p class="small muted">Só uma sessão com carga por enquanto. Na próxima, a linha de progressão aparece.</p>`:""}
   </div>`;
 }
@@ -362,7 +395,7 @@ function bindChart(scope){
       const show=()=>{
         wrap.querySelectorAll(".chart-point.selected").forEach(o=>o.classList.remove("selected"));
         pt.classList.add("selected");
-        if(readout){ readout.innerHTML=`<b>${esc(pt.dataset.date)}</b> · ${esc(pt.dataset.load)}${pt.dataset.isPr==="1"?" · ♛ recorde":""}`;
+        if(readout){ readout.innerHTML=`<b>${esc(pt.dataset.date)}</b> · ${esc(pt.dataset.load)}${pt.dataset.isPr==="1"?" · recorde":""}`;
         if(!REDUCED)try{readout.animate([{opacity:.3,transform:"translateY(6px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){} }
       };
       pt.addEventListener("click",show);
@@ -949,7 +982,7 @@ function exerciseListItem(ex,i){
     <span class="ex-num">${i+1}</span>
     <span class="ex-item-main"><b>${esc(ex.name)}</b>
     <small>${esc(ex.sets_reps||"")}${ex.technique?" · "+esc(ex.technique):""}</small></span>
-    ${pr?`<span class="ex-pr">♛ ${pr} kg</span>`:""}
+    ${pr?`<span class="ex-pr">${TROPHY} ${pr} kg</span>`:""}
     <span class="drawer-chev">›</span>
   </button>`;
 }
@@ -964,7 +997,7 @@ function exerciseDetailHTML(ex){
     </div>
         <div class="card"><h2>Como fazer</h2>
       <div class="meta detail-meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?"<br>Descanso: "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
-      ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span>♛ Recorde</span><b>${pr} kg</b></button>`:""}
+      ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span class="pr-label">${TROPHY} Recorde</span><b>${pr} kg</b></button>`:""}
       <div class="row">
         <button class="primary" data-register="${esc(ex.name)}" type="button">Registrar série</button>
         ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
@@ -999,7 +1032,7 @@ function bindExerciseActions(scope){
  }));
  scope.querySelectorAll("[data-pr]").forEach(btn=>btn.addEventListener("click",()=>{
   const ex=exercises.find(e=>e.name===btn.dataset.pr); if(!ex)return; const hist=historyOf(ex);
-  showModal("Recorde · "+ex.name,`<div class="pr"><span>Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
+  showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registradas. Toque em Histórico no exercício para ver série a série.</p>`);
  }));
  scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
   const ex=exercises.find(e=>e.name===btn.dataset.repeat); if(ex) await saveSet(ex,Number(lastLoadFor(ex)),"","1");
@@ -1049,7 +1082,7 @@ async function saveSetInner(ex,load,reps,label){
     logs.push(row); saveLocalData();
   }else{showBanner("Entre com Google para registrar na sua conta.");return}
   render();
-  if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span>${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
+  if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
   else showBanner(`✓ Série registrada: ${esc(ex.name)} · ${load} kg.`,true);
 }
 function streakPhrase(){
@@ -1094,7 +1127,7 @@ function renderResumo(){
     : volDelta===null?"Primeira semana com volume registrado. Bora empilhar."
     : volDelta>0?`▲ ${volDelta}% vs. semana passada (${fmtVolume(volPrev)})`
     : volDelta<0?`▼ ${Math.abs(volDelta)}% vs. semana passada (${fmtVolume(volPrev)})`
-    :`Igual à semana passada (${fmtVolume(volPrev)})`;
+    :"—";
   return `<section class="view resumo-view">
     <div class="card search-card"><h2>Buscar exercício</h2>
       <div class="search-row"><input id="search" class="search" type="search" maxlength="100" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}" aria-label="Buscar exercício">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
