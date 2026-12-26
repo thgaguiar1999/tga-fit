@@ -941,3 +941,17 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 @keyframes export-preview-in{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
 #exportShare:disabled,#exportDownload:disabled{opacity:.45}
 @media (prefers-reduced-motion:reduce){.export-preview{animation:none}}
+/* Consistência/aderência no Resumo */
+.consistency-lines{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:4px;min-width:0}
+.consistency-lines p{margin:0;overflow-wrap:break-word;word-break:normal}
+/* Aviso 2 meses + histórico de treinos */
+.notice-card{border:1px solid var(--cobalt);display:grid;gap:8px}
+.notice-card h2{margin:0;font-size:18px}
+.notice-card p{margin:0;overflow-wrap:break-word;word-break:normal}
+.notice-card .row{display:flex;gap:8px;flex-wrap:wrap}
+.history-item{padding:12px 0;border-top:1px solid var(--line);display:grid;gap:6px;min-width:0}
+.history-item p{margin:0;overflow-wrap:break-word;word-break:normal}
+.history-item .row{display:flex;gap:8px;flex-wrap:wrap}
+.history-ex-list{margin:6px 0;padding-left:18px;display:grid;gap:3px}
+.history-ex-list li{overflow-wrap:break-word;word-break:normal}
+@media (max-width:360px){.notice-card .row button,.history-item .row button{flex:1 1 100%}}
