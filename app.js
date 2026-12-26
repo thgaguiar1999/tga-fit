@@ -228,15 +228,76 @@ function historyOf(ex){
   logs.filter(l=>l.exercise_name===ex.name).forEach(l=>{ (byDate[l.date]=byDate[l.date]||[]).push(l); });
   return Object.keys(byDate).sort().reverse().map(date=>({date,sets:byDate[date]}));
 }
+// ===== Gráfico de progressão (legível no iPhone) =====
+// viewBox ~largura do celular: texto em tamanho real, sem encolher.
+function fmtKg(v){ const n=Number(v); return (Number.isInteger(n)?String(n):n.toFixed(1).replace(".",","))+" kg"; }
+function niceTicks(min,max,count=4){
+  if(min===max){ min-=2.5; max+=2.5; }
+  const span=max-min, raw=span/count, mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const step=[1,2,2.5,5,10].map(m=>m*mag).find(v=>v>=raw)||10*mag;
+  const lo=Math.floor(min/step)*step, hi=Math.ceil(max/step)*step, ticks=[];
+  for(let v=lo;v<=hi+1e-9;v+=step) ticks.push(Math.round(v*100)/100);
+  return {lo,hi,ticks};
+}
 function chartSVG(ex){
-  const pts=historyOf(ex).slice().reverse().map(h=>({date:h.date,max:Math.max(...h.sets.map(s=>Number(s.load_kg)||0))})).filter(p=>p.max>0);
-  if(pts.length<2) return "";
-  const W=640,H=150,P=26, max=Math.max(...pts.map(p=>p.max))*1.1, min=Math.min(...pts.map(p=>p.max))*.9;
-  const x=i=>P+i*(W-2*P)/(pts.length-1), y=v=>H-P-(v-min)/(max-min||1)*(H-2*P);
-  const line=pts.map((p,i)=>`${x(i)},${y(p.max)}`).join(" ");
-  const dots=pts.map((p,i)=>`<circle cx="${x(i)}" cy="${y(p.max)}" r="4" fill="var(--cobalt)" style="animation-delay:${350+i*90}ms"><title>${fmtDate(p.date)} · ${p.max} kg</title></circle>`).join("");
-  const area=`${P},${H-P} ${line} ${x(pts.length-1)},${H-P}`;
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Progressão de carga"><polygon class="chart-area" points="${area}" fill="var(--cobalt)" opacity="0.12"/><polyline class="chart-line" pathLength="1" points="${line}" fill="none" stroke="var(--cobalt)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg>`;
+  const pts=historyOf(ex).slice().reverse()
+    .map(h=>({date:h.date,max:Math.max(...h.sets.map(s=>Number(s.load_kg)||0))}))
+    .filter(p=>p.max>0);
+  if(!pts.length) return `<div class="chart-empty"><b>Sem carga registrada ainda</b><span>Registre a primeira série e a progressão aparece aqui, sessão a sessão.</span></div>`;
+  const W=360,H=264,L=54,R=18,T=30,B=40, iw=W-L-R, ih=H-T-B;
+  const vals=pts.map(p=>p.max), pr=Math.max(...vals), last=pts[pts.length-1], first=pts[0];
+  const pad=Math.max(2,(pr-Math.min(...vals))*.18);
+  const {lo,hi,ticks}=niceTicks(Math.max(0,Math.min(...vals)-pad),pr+pad,4);
+  const x=i=>pts.length===1?L+iw/2:L+i*iw/(pts.length-1);
+  const y=v=>T+ih-(v-lo)/((hi-lo)||1)*ih;
+  const grid=ticks.map(v=>`<line class="chart-grid" x1="${L}" y1="${y(v)}" x2="${W-R}" y2="${y(v)}"/><text class="chart-ylabel" x="${L-8}" y="${y(v)+4}" text-anchor="end">${fmtKg(v)}</text>`).join("");
+  // datas: no máximo 4, sempre primeira e última, dd/mm sem quebrar
+  const labelIdx=[...new Set([0,Math.floor((pts.length-1)/3),Math.floor(2*(pts.length-1)/3),pts.length-1])];
+  const xlabels=labelIdx.map(i=>`<text class="chart-xlabel" x="${Math.min(Math.max(x(i),L+16),W-R-16)}" y="${H-14}" text-anchor="middle">${fmtDate(pts[i].date).slice(0,5)}</text>`).join("");
+  const line=pts.map((p,i)=>`${x(i).toFixed(1)},${y(p.max).toFixed(1)}`).join(" ");
+  const area=`${x(0).toFixed(1)},${T+ih} ${line} ${x(pts.length-1).toFixed(1)},${T+ih}`;
+  const dots=pts.map((p,i)=>{
+    const isPR=p.max===pr, isLast=i===pts.length-1;
+    return `<g class="chart-point${isLast?" selected":""}" data-chart-point data-date="${esc(fmtDate(p.date))}" data-load="${esc(fmtKg(p.max))}" data-pr="${isPR?1:0}" tabindex="0" role="button" aria-label="${esc(fmtDate(p.date))}: ${esc(fmtKg(p.max))}${isPR?", recorde":""}">
+      <circle class="chart-hit" cx="${x(i)}" cy="${y(p.max)}" r="20"/>
+      <circle class="chart-dot${isPR?" pr-dot":""}${isLast?" last-dot":""}" cx="${x(i)}" cy="${y(p.max)}" r="${isLast?7:5.5}" style="animation-delay:${300+Math.min(i*70,420)}ms"/>
+    </g>`;
+  }).join("");
+  const delta=last.max-first.max;
+  const deltaTxt=pts.length<2?"1 sessão registrada":(delta>0?`+${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:delta<0?`${fmtKg(delta)} desde ${fmtDate(first.date).slice(0,5)}`:"mesma carga desde o início");
+  const lastLabelX=Math.min(Math.max(x(pts.length-1),L+34),W-R-34);
+  return `<div class="chart-wrap">
+    <div class="chart-summary">
+      <span class="chart-chip"><small>Última</small><b>${fmtKg(last.max)}</b></span>
+      <span class="chart-chip pr-chip"><small>♛ Recorde</small><b>${fmtKg(pr)}</b></span>
+      <span class="chart-chip"><small>Evolução</small><b>${esc(deltaTxt)}</b></span>
+    </div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Progressão de carga de ${esc(ex.name)}: última ${esc(fmtKg(last.max))}, recorde ${esc(fmtKg(pr))}">
+      ${grid}
+      <line class="chart-axis" x1="${L}" y1="${T}" x2="${L}" y2="${T+ih}"/>
+      <line class="chart-axis" x1="${L}" y1="${T+ih}" x2="${W-R}" y2="${T+ih}"/>
+      ${pts.length>1?`<polygon class="chart-area" points="${area}"/><polyline class="chart-line" pathLength="1" points="${line}"/>`:""}
+      ${dots}
+      <text class="chart-lastlabel" x="${lastLabelX}" y="${Math.max(16,y(last.max)-14)}" text-anchor="middle">${fmtKg(last.max)}</text>
+      ${xlabels}
+    </svg>
+    <p class="chart-readout" aria-live="polite"><b>${esc(fmtDate(last.date))}</b> · ${esc(fmtKg(last.max))}${last.max===pr?" · ♛ recorde":""} <span>— toque num ponto para ver a sessão</span></p>
+    ${pts.length<2?`<p class="small muted">Só uma sessão com carga por enquanto. Na próxima, a linha de progressão aparece.</p>`:""}
+  </div>`;
+}
+function bindChart(scope){
+  scope.querySelectorAll(".chart-wrap").forEach(wrap=>{
+    const readout=wrap.querySelector(".chart-readout");
+    wrap.querySelectorAll("[data-chart-point]").forEach(pt=>{
+      const show=()=>{
+        wrap.querySelectorAll(".chart-point.selected").forEach(o=>o.classList.remove("selected"));
+        pt.classList.add("selected");
+        if(readout) readout.innerHTML=`<b>${esc(pt.dataset.date)}</b> · ${esc(pt.dataset.load)}${pt.dataset.pr==="1"?" · ♛ recorde":""}`;
+      };
+      pt.addEventListener("click",show);
+      pt.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();show();}});
+    });
+  });
 }
 
 
@@ -713,7 +774,7 @@ function exerciseDetailHTML(ex){
   </section>`;
 }
 function bindExerciseActions(scope){
- bindTechniques(scope);
+ bindTechniques(scope); bindChart(scope);
  scope.querySelectorAll("[data-delete-day]").forEach(btn=>btn.addEventListener("click",async()=>{
   const [name,date]=btn.dataset.deleteDay.split("|");
   if(!confirm("Apagar os registros de "+name+" em "+fmtDate(date)+"?"))return;
