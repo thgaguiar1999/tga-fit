@@ -2934,6 +2934,16 @@ async function openApiKeys(){
    <li><strong>Cole o prompt</strong> na sua IA (Muse, ChatGPT ou outra).</li>
    <li>Quando ela pedir, <strong>cole a chave só na página segura</strong> — nunca no chat.</li>
    <li><strong>Teste:</strong> fale “registra supino 40 kg” ou “como tá meu treino?”.</li></ol>
+  <details class="howto ai-can"><summary>O que sua IA pode fazer</summary>
+   <ul class="howto-steps small">
+    <li><strong>Registrar cargas falando</strong> — “registra supino 40 kg, 10 reps”.</li>
+    <li><strong>Implementar treino novo</strong> — “monta meu treino novo e joga no TGA Fit”.</li>
+    <li><strong>Listar seu treino</strong> — “como tá meu treino B?”.</li>
+    <li><strong>Ver histórico e progresso</strong> — “quanto eu fiz de supino mês passado?”.</li>
+    <li><strong>Exportar o que já está nela</strong> — “manda pro TGA Fit os registros que você já tem meus”.</li>
+   </ul>
+   <p class="small muted">Só o seu treino, nada além. Chave revogável: revogou, parou na hora.</p>
+  </details>
   <label class="field-label">Prompt pronto para sua IA</label>
   <textarea class="textarea" id="aiPromptBox" readonly rows="5" aria-label="Prompt pronto para sua IA">${esc(aiPrompt)}</textarea>
   <div class="row"><button class="primary" id="copyAiPrompt" type="button">Copiar prompt</button>
