@@ -99,6 +99,8 @@ function animateIn(scope){
 let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
 let lastTabIndex=0;
 let detailExercise=null, drawerOpen=false;
+let aiConnection={userId:null,checked:false,active:0,name:""};
+let aiConnectionSeq=0;
 let profile={display_name:"Seu nome", avatar_url:""};
 let onboardingStep="choose", draftWorkouts=[], draftSource="", onboardingMessage="", manualLetter="A", libraryGroup="Peito", pdfBusy=false;
 let replacingWorkout=false;
@@ -157,7 +159,55 @@ function renderProfileHead(){
   });
 }
 function changePhoto(){ const i=$("#avatarInput"); if(i) i.click(); }
-function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open");
+function aiDrawerState(){
+  const connected=!!(user&&aiConnection.userId===user.id&&aiConnection.active>0);
+  if(!connected) return {connected:false,label:"Conecte-se com sua IA",sub:"Registre falando com seu assistente"};
+  const sub=aiConnection.active>1?aiConnection.active+" chaves ativas":("Chave ativa"+(aiConnection.name?" · "+aiConnection.name:""));
+  return {connected:true,label:"Conectado",sub};
+}
+function paintAiDrawerItem(){
+  const btn=$("#drawerApiKeys"); if(!btn) return;
+  const state=aiDrawerState();
+  btn.classList.toggle("is-connected",state.connected);
+  btn.setAttribute("aria-label",state.label+". "+state.sub);
+  const label=btn.querySelector(".drawer-label");
+  if(label) label.innerHTML=esc(state.label)+"<small>"+esc(state.sub)+"</small>";
+}
+function setAiConnection(active,name){
+  aiConnection={userId:user?user.id:null,checked:true,active:Math.max(0,Number(active)||0),name:name||""};
+  paintAiDrawerItem();
+}
+async function refreshAiConnection(){
+  const uid=user?user.id:null;
+  const seq=++aiConnectionSeq;
+  if(!sb||!uid){
+    aiConnection={userId:null,checked:true,active:0,name:""};
+    paintAiDrawerItem();
+    return false;
+  }
+  try{
+    const {data,error,count}=await sb.from("api_keys")
+      .select("name,last_used_at,created_at",{count:"exact"})
+      .eq("user_id",uid).is("revoked_at",null)
+      .order("last_used_at",{ascending:false,nullsFirst:false})
+      .order("created_at",{ascending:false}).limit(1);
+    if(seq!==aiConnectionSeq||!user||user.id!==uid) return false;
+    if(error) throw error;
+    const active=Number.isFinite(count)?count:(data||[]).length;
+    aiConnection={userId:uid,checked:true,active,name:(data&&data[0]&&data[0].name)||""};
+    paintAiDrawerItem();
+    return active>0;
+  }catch(e){
+    // Sem confirmar no banco, não afirma conexão; preserva um estado já
+    // confirmado desta mesma conta se a falha for só de rede.
+    if(seq===aiConnectionSeq&&user&&user.id===uid&&aiConnection.userId!==uid){
+      aiConnection={userId:uid,checked:false,active:0,name:""};
+      paintAiDrawerItem();
+    }
+    return false;
+  }
+}
+function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open"); refreshAiConnection();
   if(!REDUCED) document.querySelectorAll("#drawer .drawer-item,#drawer .drawer-profile").forEach((el,i)=>{
     try{ el.animate([{opacity:0,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],
       {duration:320,delay:Math.min(50+i*30,230),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){}
@@ -168,6 +218,7 @@ function goTo(screen){ closeDrawer(); transitionTo(()=>{ tab=screen; detailExerc
 function openExercise(name){ closeDrawer(); transitionTo(()=>{ detailExercise=name; render(); window.scrollTo({top:0}); }); }
 function renderDrawer(){
   const d=$("#drawer"), sc=$("#drawerScrim"); if(!d) return;
+  const aiState=aiDrawerState();
   const items=[["Resumo","Resumo","⌂"],...workouts.map(w=>[w.letter,"Treino "+w.letter,w.letter]),["Calendario","Calendário","▦"],["Recordes","Recordes","♛"]];
   d.innerHTML=`
    <div class="drawer-profile">
@@ -179,7 +230,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Conta Google"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key" id="drawerApiKeys" type="button"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">Conecte-se com sua IA<small>Registre falando com seu assistente</small></span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.label)}. ${esc(aiState.sub)}"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">${esc(aiState.label)}<small>${esc(aiState.sub)}</small></span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -2076,6 +2127,7 @@ async function bindAuth(){
   const {data}=await sb.auth.getSession();
   user=data.session?data.session.user:null;
   btn.textContent=user?"Sair":"Entrar com Google";
+  refreshAiConnection();
   btn.addEventListener("click",async()=>{
     if(btn.disabled)return; btn.disabled=true;
     try{
@@ -2090,6 +2142,7 @@ async function bindAuth(){
   sb.auth.onAuthStateChange(async(_event,session)=>{
     const was=user; user=session?session.user:null;
     btn.textContent=user?"Sair":"Entrar com Google";
+    refreshAiConnection();
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
       workoutHistoryCache=null;workoutHistoryFromDb=false;tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
@@ -2464,19 +2517,50 @@ function newApiKey(){
  const body=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
  return "tga_"+body;
 }
+function openAiHelp(){
+ document.querySelector("#aiHelpModal")?.remove();
+ const items=[
+  ["A chave não foi aceita","Confira se copiou a chave inteira, sem espaço no começo ou no fim. Ela começa com <strong>tga_</strong>. Se continuar recusando, gere uma chave nova e troque a antiga na página segura da sua IA."],
+  ["A IA pediu a chave no chat","<strong>Não cole a chave no chat.</strong> Responda: “Abra a página segura do cofre para eu colar a chave.” Se você já colou no chat, volte aqui, revogue essa chave e gere outra."],
+  ["Registrou, mas não aparece","Confira se está na mesma conta Google da chave. Feche e reabra o TGA Fit, ou atualize a página. Depois confira o Calendário na data certa e peça para a IA confirmar o exercício e a carga registrados."],
+  ["Chave revogada ou perdida","Chave revogada ou perdida não volta. Gere uma nova, coloque a nova na sua IA e revogue a antiga se ela ainda estiver ativa."],
+  ["Exercício não encontrado","Use o nome igual ao que está no seu treino e diga a letra do treino, por exemplo: “Treino B, supino reto com halteres, 40 kg”. Se ainda não achar, peça para a IA listar seu treino antes de registrar."],
+  ["Limite de 120 usos por hora","Você bateu o limite de segurança da chave. Espere um pouco e tente de novo mais tarde, sem ficar repetindo o mesmo registro."],
+  ["O site parece antigo","Feche a aba ou o app do navegador e abra o TGA Fit de novo. Se continuar antigo, atualize a página. Em último caso, abra em uma aba anônima/privada e entre com sua conta Google."],
+  ["Entrei na conta Google errada","Abra o menu lateral e confira o e-mail embaixo do seu nome. Se não for a conta certa, toque em <strong>Sair</strong> e entre com a conta onde você gerou a chave e montou o treino."]
+ ];
+ const wrap=document.createElement("div");
+ wrap.id="aiHelpModal"; wrap.className="sheet modal-sheet ai-help-sheet";
+ wrap.setAttribute("role","dialog"); wrap.setAttribute("aria-modal","true"); wrap.setAttribute("aria-labelledby","aiHelpTitle");
+ wrap.innerHTML=`<div class="sheet-card modal-card ai-help-card">
+  <h2 id="aiHelpTitle"><span class="ai-help-mark" aria-hidden="true">?</span> Problemas?</h2>
+  <p class="small muted">Toque no problema parecido com o seu e siga os passos curtos.</p>
+  ${items.map(([title,body])=>`<details class="ai-help-item"><summary>${title}</summary><p class="small">${body}</p></details>`).join("")}
+  <div class="row"><button class="primary" id="aiHelpBack" type="button">Voltar</button></div>
+ </div>`;
+ document.body.appendChild(wrap);
+ const close=()=>{wrap.remove(); const b=$("#openAiHelp"); if(b) b.focus({preventScroll:true});};
+ $("#aiHelpBack").addEventListener("click",close);
+ wrap.addEventListener("click",e=>{if(e.target===wrap)close()});
+ wrap.addEventListener("keydown",e=>{if(e.key==="Escape"){e.stopPropagation();close()}});
+ try{$("#aiHelpBack").focus({preventScroll:true})}catch(e){}
+}
 async function openApiKeys(){
  if(!sb||!user){showBanner("Entre com sua conta Google para gerar a chave.");return}
  showModal("Conecte-se com sua IA",`<p class="small muted">Carregando suas chaves…</p>`);
  const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
   .eq("user_id",user.id).order("created_at",{ascending:false});
- if(error){showModal("Conecte-se com sua IA",`<p class="small">Não consegui carregar: ${esc(error.message)}</p>`);return}
+ if(error){showModal("Conecte-se com sua IA",`<p class="small">Não consegui carregar: ${esc(error.message)}</p><div class="row"><button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>`);$("#openAiHelp").addEventListener("click",openAiHelp);return}
+ const activeKeys=(data||[]).filter(k=>!k.revoked_at);
+ setAiConnection(activeKeys.length,activeKeys[0]&&activeKeys[0].name);
  const fmt=d=>d?new Date(d).toLocaleDateString("pt-BR"):"nunca";
  const rows=(data||[]).map(k=>`<div class="row" style="justify-content:space-between;align-items:center">
    <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
    ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
  const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme.';
  showModal("Conecte-se com sua IA",`
-  <p class="small muted">Sua IA registra direto na sua conta do TGA Fit. São 5 passos:</p>
+  <div class="ai-connect-head"><p class="small muted">Sua IA registra direto na sua conta do TGA Fit. São 5 passos:</p>
+  <button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>
   <ol class="howto-steps small">
    <li><strong>Gere sua chave</strong> aqui embaixo e copie — ela aparece uma única vez.</li>
    <li><strong>Copie o prompt</strong> pronto abaixo.</li>
@@ -2494,6 +2578,8 @@ async function openApiKeys(){
   <div id="newApiKeyBox"></div>
   <label class="field-label">Suas chaves</label>
   ${rows||'<p class="small muted">Nenhuma chave ainda.</p>'}`);
+ const helpBtn=$("#openAiHelp");
+ if(helpBtn)helpBtn.addEventListener("click",openAiHelp);
  const copyPrompt=$("#copyAiPrompt");
  if(copyPrompt)copyPrompt.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(aiPrompt);showBanner("Prompt copiado. Cole na sua IA.",true)}catch(_){$("#aiPromptBox").select();showBanner("Selecione e copie o prompt.")}});
  const copyAi=$("#copyAiInstructions");
@@ -2505,6 +2591,7 @@ async function openApiKeys(){
    const name=($("#apiKeyName").value||"Meu Muse").trim().slice(0,80)||"Meu Muse";
    const {error:err}=await sb.from("api_keys").insert({user_id:user.id,name,key_hash:hash,prefix:key.slice(0,12)});
    if(err)throw err;
+   setAiConnection((aiConnection.userId===user.id?aiConnection.active:0)+1,name);
    $("#newApiKeyBox").innerHTML=`<p class="small"><strong>Copie agora — não aparece de novo:</strong></p>
     <div class="row"><input id="newApiKey" readonly value="${esc(key)}" aria-label="Sua chave">
     <button class="primary" id="copyApiKey" type="button">Copiar</button></div>`;
@@ -2517,6 +2604,8 @@ async function openApiKeys(){
   const {error:err}=await sb.from("api_keys").update({revoked_at:new Date().toISOString()})
    .eq("id",b.dataset.revokeKey).eq("user_id",user.id);
   if(err){showBanner("Não consegui revogar: "+esc(err.message));return}
+  const remaining=aiConnection.userId===user.id?Math.max(0,aiConnection.active-1):0;
+  setAiConnection(remaining,remaining?aiConnection.name:"");
   showBanner("Chave revogada.",true); openApiKeys();
  }));
 }
