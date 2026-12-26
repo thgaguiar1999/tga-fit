@@ -7,7 +7,7 @@
   const LETTERS = ["A", "B", "C", "D", "E", "F"];
   const TECHNIQUE_RE = /(drop\s*set|drop|bi-?set|tri-?set|quadri-?set|rest\s*pause|pico de contra[cç][aã]o|progress[aã]o de carga|strip\s*set|falha|cluster|myo-?reps?|isometria|cad[eê]ncia|parciais|supers[eé]rie|pr[eé]-exaust[aã]o|m[aá]ximo de repeti[cç][oõ]es)/i;
   const IGNORE_RE = /^(exerc[ií]cio|exercicios|s[eé]ries?|repeti[cç][oõ]es?|reps?|descanso|intervalo|t[eé]cnica|carga|observa[cç][oõ]es?|p[aá]gina|conte[uú]do licenciado|aluno|professor|personal|data|validade|objetivo|nome|treino de|ficha de treino|programa de treino)\b/i;
-  const EXERCISE_HINT_RE = /(supino|remada|puxada|pulley|agachamento|leg press|hack|cadeira|mesa flexora|flexor|extensor|rosca|tr[ií]ceps|b[ií]ceps|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck deck|panturrilha|abdominal|prancha|terra|stiff|afundo|avan[cç]o|b[uú]lgaro|gl[uú]teo|abdutor|adutor|serrote|barra fixa|paralelas|mergulho|encolhimento|face pull|hip thrust|ponte|step|hack|smith|cross|voador|pulldown|pullover|kickback|franc[eê]s|testa|martelo|scott|concentrada|unilateral|inclinado|declinado|reto|curvada|baixa|alta|frontal|lateral|posterior)/i;
+  const EXERCISE_HINT_RE = /(supino|remada|puxada|pulley|agachamento|leg press|hack|cadeira|mesa flexora|flexor|extensor|rosca|tr[ií]ceps|b[ií]ceps|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck deck|panturrilha|abdominal|prancha|terra|stiff|afundo|avan[cç]o|b[uú]lgaro|gl[uú]teo|abdutor|adutor|serrote|barra fixa|paralelas|mergulho|encolhimento|face pull|hip thrust|ponte|step|hack|smith|cross|voador|pulldown|pullover|kickback|franc[eê]s|testa|martelo|scott|concentrada|unilateral|inclinado|declinado|reto|curvada|baixa|alta|frontal|lateral|posterior)|\b(bench press|incline press|decline press|chest press|chest fly|cable fly|cable crossover|pec deck|lat pulldown|seated row|bent[- ]over row|barbell row|dumbbell row|cable row|t-bar row|deadlift|squat|leg extension|leg curl|calf raise|biceps? curl|hammer curl|preacher curl|concentration curl|triceps? extension|triceps? pushdown|skull crusher|shoulder press|overhead press|military press|lateral raise|front raise|rear delt|shrug|pull[- ]?up|chin[- ]?up|dips?|lunge|glute bridge|abductor|adductor|crunch|plank|leg raise|russian twist|good morning|hyperextension|back extension|step[- ]up)\b/i;
 
   function clean(value) {
     return String(value || "")
@@ -34,6 +34,16 @@
     if (m && !/\d+\s*x\s*\d+/i.test(text) && !EXERCISE_HINT_RE.test(m[2])) {
       return { letter: m[1].toUpperCase(), focus: titleCaseFocus(m[2]) };
     }
+    return null;
+  }
+  // Cabeçalho fora de A-F (ex.: "Treino Z"): a seção é ignorada com aviso,
+  // nunca cai silenciosamente no treino atual nem no A.
+  function unsupportedHeading(line) {
+    const text = clean(line).replace(/^#{1,6}\s*/, "");
+    let m = text.match(/^(?:treino|workout|dia)\s*([G-Z])(?:\s*(?:[-–—:|.)]\s*)?.*)?$/i);
+    if (m) return m[1].toUpperCase();
+    m = text.match(/^([G-Z])\s*[-–—:|.)]\s*(.{2,70})$/);
+    if (m && !/\d+\s*x\s*\d+/i.test(text) && !EXERCISE_HINT_RE.test(m[2])) return m[1].toUpperCase();
     return null;
   }
   function extractSets(text) {
@@ -99,6 +109,7 @@
       .replace(/[\s\-–—:;,/]+$/g, "");
 
     if (!name || name.length < 3 || name.length > 110) return null;
+    if (/[<>]/.test(name)) return null; // nome de exercício não tem HTML/XSS
     if (!/[A-Za-zÀ-ÿ]{3,}/.test(name)) return null; // nome só de número não é exercício
     if (/^(segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|domingo)$/i.test(name)) return null;
     const hasStructure = fields.length > 1 || !!sets || !!rest || !!technique;
@@ -117,7 +128,7 @@
     };
   }
   // --- Segmentação de texto colado sem quebras de linha ---
-  const STARTER_RE = /\b(supino|remada|puxada|pulley|agachamento|leg\s*press|leg\s*45|hack|cadeira|mesa\s+flexora|flexor|extensora|rosca|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck\s*deck|panturrilha|abdominal|prancha|meio\s+terra|terra|stiff|afundo|b[uú]lgaro|abdutor|adutor|serrote|barra\s+fixa|paralelas|mergulho|encolhimento|face\s+pull|hip\s+thrust|ponte|step|smith|cross|pulldown|pullover|kickback|tr[ií]ceps\s+(?:corda|testa|franc[eê]s|pulley|banco|barra|halteres|unilateral|coice)|b[ií]ceps\s+(?:direta|alternada|concentrada|scott|martelo)|gl[uú]teo\s+(?:m[aá]ximo|m[eé]dio|na|no|com)|lombar)\b/gi;
+  const STARTER_RE = /\b(supino|remada|puxada|pulley|agachamento|leg\s*press|leg\s*45|hack|cadeira|mesa\s+flexora|flexor|extensora|rosca|eleva[cç][aã]o|desenvolvimento|crucifixo|voador|peck\s*deck|panturrilha|abdominal|prancha|meio\s+terra|terra|stiff|afundo|b[uú]lgaro|abdutor|adutor|serrote|barra\s+fixa|paralelas|mergulho|encolhimento|face\s+pull|hip\s+thrust|ponte|step|smith|cross|pulldown|pullover|kickback|tr[ií]ceps\s+(?:corda|testa|franc[eê]s|pulley|banco|barra|halteres|unilateral|coice)|b[ií]ceps\s+(?:direta|alternada|concentrada|scott|martelo)|gl[uú]teo\s+(?:m[aá]ximo|m[eé]dio|na|no|com)|lombar|bench\s+press|lat\s+pulldown|seated\s+row|deadlift|squat|leg\s+extension|leg\s+curl|calf\s+raise|biceps?\s+curl|hammer\s+curl|shoulder\s+press|lateral\s+raise|pull[- ]?up|chin[- ]?up|lunge|crunch|plank)\b/gi;
   function findExerciseStart(text) {
     STARTER_RE.lastIndex = 0;
     let m;
@@ -157,7 +168,7 @@
     const start = (name) => { flush(); cur = { name: clean(name), sets: "", rest: "", technique: "" }; };
     for (const field of fields) {
       // Cabeçalho colado no primeiro exercício: "Treino A - Peito... Supino..."
-      const head = field.match(/^(treino|workout|dia)\s*([A-F])\b\s*[-–—:|.)]?\s*(.*)$/i);
+      const head = field.match(/^(treino|workout|dia)\s*([A-Z])\b\s*[-–—:|.)]?\s*(.*)$/i);
       if (head) {
         flush();
         const restText = head[3] || "";
@@ -171,7 +182,7 @@
         continue;
       }
       // Cabeçalho colado no fim do campo anterior (tudo numa linha): "Bi-set Treino B - ..."
-      const headInline = field.match(/^(.*?)\s+\b(treino|workout|dia)\s*([A-F])\b\s*[-–—:|.)]?\s*(.*)$/i);
+      const headInline = field.match(/^(.*?)\s+\b(treino|workout|dia)\s*([A-Z])\b\s*[-–—:|.)]?\s*(.*)$/i);
       if (headInline && headInline[1].length >= 2 && !isSetsField(field)) {
         if (cur && TECHNIQUE_RE.test(headInline[1])) cur.technique = clean(headInline[1]);
         flush();
@@ -213,7 +224,7 @@
   // Erros de digitação e espaços não inseridos: descola e corrige o óbvio, sem inventar
   function fixTyposAndGlue(text) {
     let t = String(text || "");
-    t = t.replace(/\b(treino|workout|dia)([A-F])\b/gi, "$1 $2");
+    t = t.replace(/\b(treino|workout|dia)([A-Z])\b/gi, "$1 $2");
     t = t.replace(/\b(supino|remada|cadeira|eleva[cç][aã]o|elevacao|agachamento|flexor|rosca|abdominal|tr[ií]ceps|b[ií]ceps|panturrilha|desenvolvimento|crucifixo)(inclinado|inclinada|reto|reta|declinado|curvada|baixa|extensora|flexora|lateral|frontal|livre|deitado|deitada|direta|supra|infra|sentado|sentada|corda|testa|martelo|scott)\b/gi, "$1 $2");
     const typos = [
       [/\bsuppino\b/gi, "supino"], [/\bagachameto\b/gi, "agachamento"], [/\bremadda\b/gi, "remada"],
@@ -248,7 +259,9 @@
     const withoutWatermark = raw.replace(/conte[uú]do licenciado para[^\n]*/gi, " ");
     const letters = (withoutWatermark.match(/[A-Za-zÀ-ÿ]/g) || []).length;
     const words = (withoutWatermark.match(/[A-Za-zÀ-ÿ]{2,}/g) || []).length;
-    return { chars: raw.length, letters, words, meaningful: letters >= 60 && words >= 10 };
+    // PDF curto válido (2 exercícios) tem ~30 letras; scan vazio/só cabeçalho
+    // fica abaixo disso. Exercício reconhecido também conta no gate do app.
+    return { chars: raw.length, letters, words, meaningful: letters >= 30 && words >= 5 };
   }
   function parseWorkoutText(text) {
     const lines = expandInline(text)
@@ -259,8 +272,10 @@
       .map(clean)
       .filter(Boolean);
     const byLetter = new Map();
+    const ignoredLetters = new Set();
     let current = null;
     let pendingName = "";
+    let suppressed = false; // dentro de seção fora de A-F (ex.: Treino Z)
 
     function ensure(letter, focus) {
       if (!byLetter.has(letter)) byLetter.set(letter, { letter, day: "", focus: focus || "", exercises: [] });
@@ -275,30 +290,57 @@
       if (!exists && current.exercises.length < 40) current.exercises.push(exercise);
     }
 
+    // Nome conhecido sem séries vira exercício mesmo assim: o pendente é
+    // gravado antes do próximo nome/cabeçalho, nunca sobrescrito (lista só
+    // de nomes, um por linha, perdia todos menos o último).
+    function flushPending() {
+      if (pendingName && !suppressed) addExercise(parseExerciseLine(pendingName));
+      pendingName = "";
+    }
+
     for (const line of lines) {
       const heading = workoutHeading(line);
       if (heading) {
+        flushPending();
+        suppressed = false;
         current = ensure(heading.letter, heading.focus);
-        pendingName = "";
         continue;
       }
+      const unsupported = unsupportedHeading(line);
+      if (unsupported) {
+        flushPending();
+        suppressed = true;
+        current = null;
+        ignoredLetters.add(unsupported);
+        continue;
+      }
+      if (suppressed) continue;
       if (IGNORE_RE.test(line)) continue;
       if (pendingName && isDetailOnly(line)) {
         addExercise(parseExerciseLine(`${pendingName} | ${line}`));
         pendingName = "";
         continue;
       }
+      // Descanso/técnica soltos na linha seguinte pertencem ao pendente.
+      if (pendingName && !EXERCISE_HINT_RE.test(line) && line.split(/\s+/).length <= 6 &&
+          (extractRest(line) || TECHNIQUE_RE.test(line))) {
+        addExercise(parseExerciseLine(`${pendingName} | ${line}`));
+        pendingName = "";
+        continue;
+      }
       const exercise = parseExerciseLine(line);
       if (exercise) {
+        flushPending();
         if (!exercise.sets_reps && !exercise.rest && !exercise.technique && EXERCISE_HINT_RE.test(exercise.name)) {
           pendingName = exercise.name;
         } else {
           addExercise(exercise);
-          pendingName = "";
         }
+      } else {
+        flushPending();
       }
     }
-    if (pendingName) addExercise(parseExerciseLine(pendingName));
+    flushPending();
 
     const workouts = LETTERS
       .filter(letter => byLetter.has(letter) && byLetter.get(letter).exercises.length)
@@ -310,7 +352,9 @@
     const exerciseCount = workouts.reduce((sum, workout) => sum + workout.exercises.length, 0);
     const stats = meaningfulTextStats(text);
     const warnings = [];
-    if (!stats.meaningful) warnings.push("Pouco texto legível foi encontrado; o arquivo pode ser imagem/foto sem OCR.");
+    for (const letter of ignoredLetters)
+      warnings.push(`Treino ${letter} ignorado: use letras de A a F.`);
+    if (!stats.meaningful && !exerciseCount) warnings.push("Pouco texto legível foi encontrado; o arquivo pode ser imagem/foto sem OCR.");
     if (!exerciseCount) warnings.push("Nenhum exercício foi reconhecido com segurança.");
     return { workouts, exerciseCount, stats, warnings };
   }
