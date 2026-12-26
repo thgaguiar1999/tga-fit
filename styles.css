@@ -886,3 +886,11 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
   .chart-line,.chart .chart-line{stroke-dashoffset:0!important}
   .timer-ring .ring-fg{transition:none!important}
 }
+
+.trophy{width:1.15em;height:1.15em;vertical-align:-.22em;flex-shrink:0;-webkit-touch-callout:none;user-select:none;touch-action:pan-y}
+.pr-label{display:inline-flex;align-items:center;gap:7px}
+.pr-label .trophy{width:22px;height:22px}
+.ex-pr{display:inline-flex;align-items:center;gap:4px}
+.ex-pr .trophy{width:14px;height:14px}
+.chart-chip.pr-chip small{display:inline-flex;align-items:center;gap:4px}
+.confetti-canvas{position:fixed;inset:0;pointer-events:none;z-index:9999}
