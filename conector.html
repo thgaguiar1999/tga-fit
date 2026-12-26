@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TGA Fit — Instruções para sua IA</title>
-<meta name="description" content="Como conectar o Muse ou outra IA ao TGA Fit com a chave pessoal: gerar a chave, comandos de listar treino, histórico e registrar série.">
+<meta name="description" content="Como conectar o Muse ou outra IA ao TGA Fit com a chave pessoal: gerar a chave, comandos de listar treino, histórico, registrar série e importar plano novo.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box}
@@ -27,7 +27,7 @@ footer{margin-top:40px;color:#93a0b4;font-size:14px}
 <main>
 <h1>TGA Fit — Instruções para sua IA</h1>
 <p>Com uma chave pessoal, o seu assistente de IA (Muse ou outra IA capaz de
-chamar um endereço na internet) lê o seu treino e registra as suas séries
+chamar um endereço na internet) lê o seu treino, registra as suas séries e importa um plano novo
 direto na sua conta do <a href="https://tgafit.vercel.app">TGA Fit</a> — só na sua conta.</p>
 <p class="small">Versão para a IA ler sozinha:
 <a href="https://tgafit.vercel.app/llms.txt">tgafit.vercel.app/llms.txt</a> —
@@ -90,6 +90,21 @@ sua chave pessoal no cabeçalho <code>X-TGA-Key</code>, injetada pelo cofre do a
 <li><code>p_exercise_name</code>: nome exato do exercício naquele treino (liste antes para conferir).</li>
 <li><code>p_load_kg</code>: carga em kg, de 0 a 2000.</li>
 <li><code>p_reps</code>, <code>p_set_label</code> e <code>p_date</code> (AAAA-MM-DD) são opcionais.</li>
+</ul>
+
+<h2>4. Importar plano novo</h2>
+<p>A sua IA pode mandar um plano de treino inteiro (treinos A–F) direto para a
+sua conta. O plano antigo vai para o Histórico de treinos e os seus registros
+de carga nunca são apagados. Ela deve confirmar com você antes de importar.</p>
+<pre><code>curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_import_plan_h" \
+  -H "Content-Type: application/json" \
+  -H "apikey: sb_publishable_s0gfNYY2o7TmjjkFrreVwQ__vnvkjOg" \
+  -H "Authorization: Bearer <redacted>" \
+  -H "X-TGA-Key: tga_SUA_CHAVE_AQUI" \
+  -d '{"p_plan":{"label":"Plano novo","workouts":[{"letter":"A","exercises":[{"name":"Remada curvada","sets_reps":"4x8-12","rest":"90s","muscle":"Costas"}]}]}}'</code></pre>
+<ul>
+<li>Até 40 exercícios por treino, 240 no total; limite de 10 importações por hora.</li>
+<li>Vídeo de execução só aceita reel do Instagram.</li>
 </ul>
 
 <h2>Erros comuns</h2>

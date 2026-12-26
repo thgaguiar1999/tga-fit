@@ -3,7 +3,7 @@
 O TGA Fit (https://tgafit.vercel.app) é um app de treino. Cada pessoa entra
 com a conta Google dela, monta o treino dela e registra as cargas. Com uma
 chave pessoal, o assistente de IA da pessoa (Muse ou outra IA capaz de
-chamar um endereço HTTPS) pode ler o treino dela e registrar séries direto
+chamar um endereço HTTPS) pode ler o treino dela, registrar séries e importar um plano de treino novo direto
 na conta dela — só na conta dela.
 
 Página humana com as mesmas instruções: https://tgafit.vercel.app/conector.html
@@ -103,6 +103,37 @@ curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_log_set_h
   -d '{"p_workout":"A","p_exercise_name":"Supino reto com halteres","p_load_kg":40,"p_reps":"10","p_set_label":"1"}'
 ```
 
+### 4. Importar plano de treino novo
+
+RPC: `tga_import_plan_h` — corpo: `{"p_plan": {...}}`
+
+Substitui o plano atual da pessoa pelo novo. O plano antigo é arquivado no
+Histórico de treinos antes da troca e os registros de carga (logs) nunca são
+apagados. Se algo falhar, nada muda. Limite: 10 importações por hora.
+Confirme com a pessoa antes de importar — é o plano inteiro dela.
+
+Formato do plano (treinos A–F, até 40 exercícios por treino, 240 no total):
+
+```json
+{
+  "p_plan": {
+    "label": "Plano novo",
+    "workouts": [
+      {"letter": "A", "focus": "Costas", "exercises": [
+        {"name": "Remada curvada", "sets_reps": "4x8-12", "rest": "90s",
+         "technique": "Pico de contração 2s", "muscle": "Costas",
+         "video_url": "https://www.instagram.com/reel/ABC123/"}
+      ]}
+    ]
+  }
+}
+```
+
+- `name` obrigatório (até 110 caracteres); `sets_reps`, `rest`, `technique`,
+  `muscle`, `plan_load` e `video_author` opcionais.
+- `video_url` só aceita reel do Instagram; nunca invente um link.
+- Retorna quantos treinos/exercícios entraram e se o plano antigo foi arquivado.
+
 ## Erros comuns
 
 - Chave inválida ou revogada: a chamada é recusada. Peça para a pessoa
@@ -116,4 +147,4 @@ curl -X POST "https://qwgzecbcpkwfpssmymra.supabase.co/rest/v1/rpc/tga_log_set_h
 - api_hosts: `qwgzecbcpkwfpssmymra.supabase.co`
 - auth_scheme: `api_key`
 - placement: `custom_header:X-TGA-Key`
-- Comandos sugeridos: listar treino, histórico recente, registrar série.
+- Comandos sugeridos: listar treino, histórico recente, registrar série, importar plano novo.

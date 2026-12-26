@@ -2924,7 +2924,7 @@ async function openApiKeys(){
  const rows=(data||[]).map(k=>`<div class="row" style="justify-content:space-between;align-items:center">
    <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
    ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
- const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme.';
+ const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme. Você também pode registrar minhas cargas e, se eu pedir e confirmar, importar um plano de treino novo direto para minha conta.';
  showModal("Conecte-se com sua IA",`
   <div class="ai-connect-head"><p class="small muted">Sua IA registra direto na sua conta do TGA Fit. São 5 passos:</p>
   <button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>
