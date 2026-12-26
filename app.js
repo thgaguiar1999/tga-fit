@@ -28,7 +28,7 @@ function countUp(el,target,dur=750){
     if(p<1) requestAnimationFrame(frame);
   })(t0);
 }
-let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="";
+let seed=null, exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
 let lastTabIndex=0;
 let detailExercise=null, drawerOpen=false;
 let profile={display_name:"Seu nome", avatar_url:""};
@@ -202,6 +202,20 @@ function exerciseCountInWeek(iso){
 function sessionsInWeek(iso){
   const mon=isoOf(mondayOf(iso)), sun=addDays(mon,6);
   return new Set(logs.filter(l=>l.date>=mon&&l.date<=sun).map(l=>l.date)).size;
+}
+// Volume semanal: soma de todas as cargas registradas na semana (seg–dom).
+// Carga inválida/negativa/absurda do banco não entra (QA break-ui).
+function weeklyVolume(iso){
+  const mon=isoOf(mondayOf(iso)), sun=addDays(mon,6);
+  return logs.reduce((sum,l)=>{
+    if(l.date<mon||l.date>sun) return sum;
+    const v=Number(l.load_kg);
+    return sum+(Number.isFinite(v)&&v>0?Math.min(v,2000):0);
+  },0);
+}
+function fmtVolume(v){
+  const n=Math.max(0,Number(v)||0);
+  return n.toLocaleString("pt-BR",{minimumFractionDigits:0,maximumFractionDigits:n>=1000?0:1})+" kg";
 }
 function weekStreak(){
   // semanas consecutivas (seg-dom) com treino; semana atual sem treino ainda não quebra;
@@ -410,7 +424,7 @@ function bodyMapCardHTML(muscles){
  return `<div class="card bodymap-card">${bodyMapSVG(known)}
   <p class="bm-kicker">Músculo principal</p>
   <p class="bm-primary-name">${esc(primary)}</p>
-  <p class="bm-legend"><span class="bm-swatch solid"></span> principal <span class="bm-swatch faded"></span> secundário (40%)</p>
+  <p class="bm-legend"><span class="bm-swatch solid"></span> principal <span class="bm-swatch faded"></span> secundário</p>
   ${secondary.length?`<p class="bm-kicker">Também trabalha</p><div class="bm-chips">${secondary.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}
  </div>`;
 }
@@ -716,14 +730,6 @@ function checkNameEasterEgg(name){
 }
 
 function renderTabs(){ renderDrawer(); }
-function weekStrip(){
-  const mon=mondayOf(todayISO());
-  return `<div class="week">${[0,1,2,3,4,5,6].map(n=>{
-    const d=new Date(mon); d.setDate(mon.getDate()+n); const iso=isoOf(d);
-    const done=logs.some(l=>l.date===iso), prot=PROTECTED.has(iso)&&!done;
-    return `<div class="day ${done?"done":""} ${prot?"protected":""} ${iso===todayISO()?"today":""}" title="${fmtDate(iso)}${prot?" · descanso de Natal protegido":""}">${prot?"☾":d.getDate()}</div>`;
-  }).join("")}</div>`;
-}
 function isRecordWeek(iso){
  const counts={}; logs.forEach(l=>{const mon=isoOf(mondayOf(l.date));counts[mon]=(counts[mon]||new Set());counts[mon].add(l.date)});
  const max=Math.max(0,...Object.values(counts).map(x=>x.size));
@@ -871,25 +877,67 @@ function streakPhrase(){
  const base=phrases[new Date().getDate()%phrases.length];
  return (name?name+", ":"")+base;
 }
+// Calendário minimalista do Resumo: mês atual, compacto, só o essencial.
+// Toque num dia abre o Calendário completo já naquele dia.
+function miniCalendarHTML(){
+  const now=new Date(), y=now.getFullYear(), m=now.getMonth();
+  const first=new Date(y,m,1), startOffset=(first.getDay()+6)%7;
+  const daysInMonth=new Date(y,m+1,0).getDate();
+  const monthName=first.toLocaleDateString("pt-BR",{month:"long",year:"numeric"});
+  const trained=new Set(logs.map(l=>l.date));
+  let cells=["S","T","Q","Q","S","S","D"].map(d=>`<span class="mini-dow" aria-hidden="true">${d}</span>`).join("");
+  for(let i=0;i<startOffset;i++) cells+=`<span class="mini-day empty" aria-hidden="true"></span>`;
+  for(let day=1;day<=daysInMonth;day++){
+    const iso=isoOf(new Date(y,m,day));
+    const done=trained.has(iso), prot=PROTECTED.has(iso)&&!done, future=iso>todayISO();
+    cells+=`<button class="mini-day ${done?"done":""} ${prot?"protected":""} ${iso===todayISO()?"today":""} ${future?"future":""}" data-mini-day="${iso}" type="button" aria-label="${fmtDate(iso)}${done?", treinado":prot?", descanso protegido":""}">${prot?"☾":day}</button>`;
+  }
+  return `<div class="card mini-cal-card">
+    <div class="mini-cal-head"><h2>${esc(monthName)}</h2>
+    <button class="mini-cal-open" data-go-screen="Calendario" type="button">Calendário ›</button></div>
+    <div class="mini-cal">${cells}</div>
+    <p class="small muted mini-cal-foot">${esc(streakPhrase())}</p>
+  </div>`;
+}
 function renderResumo(){
   const nx=nextWorkout();
-  return `<section class="view">
-    <div class="hero">
-      <div class="kicker">Próximo treino · ${esc(nx.day)}</div>
-      <h1>Treino ${esc(nx.letter)}</h1>
-      <p>${esc(nx.focus)}</p>${bodyMapSVG(musclesForWorkout(nx.letter),true,true)}<div class="row"><button class="primary" data-go-screen="${esc(nx.letter)}" type="button">Abrir Treino ${esc(nx.letter)}</button></div>
-      <div class="metrics">
+  const nxList=exercises.filter(e=>e.workout===nx.letter).sort((a,b)=>(a.position||0)-(b.position||0));
+  const vol=weeklyVolume(todayISO()), volPrev=weeklyVolume(addDays(todayISO(),-7));
+  const volDelta=volPrev>0?Math.round((vol-volPrev)/volPrev*100):null;
+  const volNote=vol===0?"Nenhuma carga registrada nesta semana ainda."
+    : volDelta===null?"Primeira semana com volume registrado. Bora empilhar."
+    : volDelta>0?`▲ ${volDelta}% vs. semana passada (${fmtVolume(volPrev)})`
+    : volDelta<0?`▼ ${Math.abs(volDelta)}% vs. semana passada (${fmtVolume(volPrev)})`
+    :`Igual à semana passada (${fmtVolume(volPrev)})`;
+  return `<section class="view resumo-view">
+    <div class="card search-card"><h2>Buscar exercício</h2>
+      <div class="search-row"><input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}" aria-label="Buscar exercício">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
+      <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
+    </div>
+    <div class="card next-card">
+      <div class="next-line">
+        <button class="next-main" data-go-screen="${esc(nx.letter)}" type="button" aria-label="Abrir Treino ${esc(nx.letter)}">
+          <span class="next-label">Próximo treino:</span> <b class="next-name">Treino ${esc(nx.letter)}</b><span class="next-chev" aria-hidden="true">›</span>
+        </button>
+        <button class="next-toggle" id="nextToggle" type="button" aria-expanded="${nextExpanded}" aria-controls="nextPanel" aria-label="${nextExpanded?"Recolher":"Expandir"} resumo do Treino ${esc(nx.letter)}"><span class="next-toggle-ico" aria-hidden="true">⌄</span></button>
+      </div>
+      <div class="next-panel ${nextExpanded?"open":""}" id="nextPanel" ${nextExpanded?"":"hidden"}>
+        <div class="next-panel-inner">
+          <p class="next-focus">${esc(nx.focus||"")}${nx.day?` · ${esc(nx.day)}`:""} · ${nxList.length} ${nxList.length===1?"exercício":"exercícios"}</p>
+          ${nxList.length?`<ol class="next-ex-list">${nxList.map(ex=>`<li><button data-open-ex="${esc(ex.name)}" type="button"><span>${esc(ex.name)}</span><small>${esc(ex.sets_reps||"")}</small></button></li>`).join("")}</ol>`:`<p class="small muted">Nenhum exercício neste treino ainda.</p>`}
+        </div>
+      </div>
+    </div>
+    ${miniCalendarHTML()}
+    <div class="card volume-card">
+      <div class="volume-head"><h2>Volume semanal</h2><span class="small muted">seg–dom · soma das cargas</span></div>
+      <p class="volume-value">${fmtVolume(vol)}</p>
+      <p class="small muted volume-note">${esc(volNote)}</p>
+      <div class="metrics volume-metrics">
         <div class="metric"><b data-count="${exerciseCountInWeek(todayISO())}">0</b><span>exercícios na semana</span></div>
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
         <div class="metric"><b data-count="${weekStreak()}">0</b><span>semanas de ofensiva</span></div>
       </div>
-    </div>
-    <div class="card"><h2>Esta semana</h2>${weekStrip()}
-      <p class="small muted">${esc(streakPhrase())}</p></div>
-    <div class="card"><h2>Calendário</h2><p class="small muted">Veja seus dias de treino e o resumo de cada dia.</p><button class="primary" data-go-screen="Calendario" type="button">Abrir calendário</button></div>
-    <div class="card"><h2>Buscar exercício</h2>
-      <div class="search-row"><input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
-      <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
     </div>
   </section>`;
 }
@@ -945,6 +993,21 @@ function render(){
   if(prev) prev.addEventListener("click",()=>{if(calCursor.y<=2000&&calCursor.m===0)return;calCursor.m--; if(calCursor.m<0){calCursor.m=11;calCursor.y--;} render();});
   if(next) next.addEventListener("click",()=>{if(calCursor.y>=2100&&calCursor.m===11)return;calCursor.m++; if(calCursor.m>11){calCursor.m=0;calCursor.y++;} render();});
   document.querySelectorAll("[data-day]").forEach(b=>b.addEventListener("click",()=>{selectedDay=b.dataset.day;render();}));
+  document.querySelectorAll("[data-mini-day]").forEach(b=>b.addEventListener("click",()=>{
+    selectedDay=b.dataset.miniDay;
+    const d=parseISO(selectedDay); calCursor={y:d.getFullYear(),m:d.getMonth()};
+    goTo("Calendario");
+  }));
+  const nextToggle=$("#nextToggle");
+  if(nextToggle) nextToggle.addEventListener("click",()=>{
+    nextExpanded=!nextExpanded;
+    const panel=$("#nextPanel");
+    nextToggle.setAttribute("aria-expanded",String(nextExpanded));
+    nextToggle.setAttribute("aria-label",(nextExpanded?"Recolher":"Expandir")+" resumo do próximo treino");
+    if(!panel) return;
+    if(nextExpanded){ panel.hidden=false; requestAnimationFrame(()=>requestAnimationFrame(()=>panel.classList.add("open"))); }
+    else{ panel.classList.remove("open"); setTimeout(()=>{ if(!nextExpanded) panel.hidden=true; },REDUCED?0:340); }
+  });
   $("#searchClear")?.addEventListener("click",()=>{searchTerm="";render();$("#search")?.focus()});
   const search=$("#search");
   if(search) search.addEventListener("input",()=>{
