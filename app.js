@@ -21,9 +21,9 @@ function sbLoadErrorBanner(){
 const PROTECTED = new Set(["2026-12-25","2026-12-26","2026-12-27"]);
 const $ = s => document.querySelector(s);
 const safeUrl=u=>{const v=String(u||"").trim();return /^(https:\/\/|data:image\/(png|jpeg|jpg|webp|gif);base64,)/i.test(v)?v:""};
-const safeVideoUrl=u=>{const v=safeUrl(u);return /^https:\/\/(www\.)?instagram\.com\//i.test(v)?v:""};
+const safeVideoUrl=u=>{const v=typeof u==="string"?u.trim():"";return /^https:\/\/(www\.)?instagram\.com\/reel\/[A-Za-z0-9_-]+\/?(\?[^\s"'<>]*)?$/i.test(v)?v:""};
 document.addEventListener("error",e=>{if(e.target&&e.target.tagName==="IMG")e.target.remove()},true);
-const clamp=(v,n)=>String(v??"").slice(0,n);
+const clamp=(v,n)=>(typeof v==="string"?v:typeof v==="number"&&Number.isFinite(v)?String(v):"").slice(0,n);
 let busy=false;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const todayISO = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
@@ -1122,7 +1122,8 @@ function validateWorkoutFileData(data){
   if(!item||typeof item!=="object"||Array.isArray(item))continue;
   const letter=String(item.workout||"A").trim().toUpperCase();
   if(!/^[A-F]$/.test(letter))continue;
-  const name=clamp(String(item.name||"").trim(),110);
+  if(typeof item.name!=="string")continue; // nome não-string não vira exercício
+  const name=clamp(item.name.trim(),110);
   if(!name)continue;
   if(isBlockedName(name))throw new Error("o arquivo tem nome de exercício ofensivo; remova para importar.");
   byWorkout[letter]=byWorkout[letter]||[];
@@ -1333,7 +1334,7 @@ function onboardingHTML(){
  const firstName=(profile.display_name&&profile.display_name!=="Seu nome")?profile.display_name.split(" ")[0]:"";
  let body="";
  if(onboardingStep==="choose"){
-  body=`<div class="onboard-grid">
+  body=`${onboardingMessage?`<div class="notice" role="alert">${onboardingMessage}</div>`:""}<div class="onboard-grid">
    <button class="onboard-card" data-onboard="pdf" type="button"><span class="onboard-icon">PDF</span><b>Importar PDF com texto</b><small>Funciona em PDF com texto selecionável. Foto ou scan sem texto não é reconhecido.</small></button>
    <button class="onboard-card" data-onboard="ai" type="button"><span class="onboard-icon">IA</span><b>Usar sua IA preferida</b><small>Copie o prompt, cole a resposta e revise.</small></button>
    <button class="onboard-card" data-onboard="manual" type="button"><span class="onboard-icon">+</span><b>Montar manualmente</b><small>Crie os treinos e escolha da biblioteca.</small></button>
@@ -1413,13 +1414,14 @@ function syncDraftFromInputs(){
  });
 }
 function setDraftFromParsed(parsed,source){
- draftWorkouts=parsed.workouts; draftSource=source; onboardingStep="review"; onboardingMessage="";
+ draftWorkouts=parsed.workouts; draftSource=source; onboardingStep="review";
+ onboardingMessage=(parsed.warnings||[]).filter(w=>/ignorado/i.test(w)).map(esc).join("<br>");
  manualLetter=draftWorkouts[0]?.letter||"A"; persistDraft(); render();
 }
 async function saveDraft(){ if(busy)return; busy=true; try{await saveDraftInner()}finally{busy=false} }
 async function saveDraftInner(){
  syncDraftFromInputs();
- draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeVideoUrl(e.video_url)||(videoForExercise(e.name)?.url||""),video_author:clamp(e.video_author,60)||(videoForExercise(e.name)?.author||"")})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ draftWorkouts=draftWorkouts.slice(0,6).map(w=>({...w,focus:clamp(w.focus,60),exercises:w.exercises.filter(e=>typeof e.name==="string"&&e.name.trim()).slice(0,40).filter((e,i,a)=>a.findIndex(x=>normalizeName(x.name)===normalizeName(e.name))===i).map(e=>({name:clamp(e.name.trim(),110),sets_reps:clamp(e.sets_reps,60),rest:clamp(e.rest,30),technique:clamp(e.technique,90),plan_load:clamp(e.plan_load,60),video_url:safeVideoUrl(e.video_url)||(videoForExercise(e.name)?.url||""),video_author:clamp(e.video_author,60)||(videoForExercise(e.name)?.author||"")})).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
  if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
@@ -1493,8 +1495,9 @@ async function onPdfChosen(file){
   if(onboardingStep!==pdfStep){ pdfBusy=false; return; }
   const parsed=window.TGAWorkoutParser.parseWorkoutText(text);
   pdfBusy=false;
-  if(!parsed.stats.meaningful||!parsed.exerciseCount){
-   onboardingMessage="<b>Não encontrei texto de treino legível nesse PDF.</b><br>Ele parece ser imagem/foto ou uma ficha escaneada sem OCR. Não vou inventar exercícios: use o caminho da sua IA ou monte manualmente.";
+  if(!parsed.exerciseCount||(!parsed.stats.meaningful&&parsed.exerciseCount<2)){
+   const ignored=(parsed.warnings||[]).filter(w=>/ignorado/i.test(w)).map(esc).join("<br>");
+   onboardingMessage=(ignored?ignored+"<br>":"")+"<b>Não encontrei texto de treino legível nesse PDF.</b><br>Ele parece ser imagem/foto ou uma ficha escaneada sem OCR. Não vou inventar exercícios: use o caminho da sua IA ou monte manualmente.";
    render(); return;
   }
   setDraftFromParsed(parsed,"pdf");
@@ -1528,7 +1531,7 @@ function bindOnboarding(){
   const raw=$("#aiResponse").value;
   if(raw.length>200000){onboardingMessage="Texto muito grande. Cole só o treino.";render();const t=$("#aiResponse");if(t)t.value=raw.slice(0,200000);return}
   const parsed=window.TGAWorkoutParser.parseWorkoutText(raw);
-  if(!parsed.exerciseCount){onboardingMessage="Não reconheci exercícios nessa resposta. Confira se ela segue o formato do prompt.";render();const t=$("#aiResponse");if(t)t.value=raw;return}
+  if(!parsed.exerciseCount){const ignored=(parsed.warnings||[]).filter(w=>/ignorado/i.test(w)).map(esc).join("<br>");onboardingMessage=(ignored?ignored+"<br>":"")+"Não reconheci exercícios nessa resposta. Confira se ela segue o formato do prompt (Treino A a F).";render();const t=$("#aiResponse");if(t)t.value=raw;return}
   setDraftFromParsed(parsed,"ai");
  });
  document.querySelectorAll("[data-remove-workout]").forEach(b=>b.addEventListener("click",()=>{syncDraftFromInputs();if(draftWorkouts.length>1)draftWorkouts.splice(Number(b.dataset.removeWorkout),1);if(!draftWorkouts.find(w=>w.letter===manualLetter))manualLetter=draftWorkouts[0]?.letter||"A";render()}));
@@ -1671,7 +1674,7 @@ function exerciseListItem(ex,i){
     <span class="ex-num">${i+1}</span>
     <span class="ex-item-main"><b>${esc(ex.name)}</b>
     <small>${esc(ex.sets_reps||"")}${ex.technique?" · "+esc(ex.technique):""}</small></span>
-    ${pr?`<span class="ex-pr">${TROPHY} ${pr} kg</span>`:""}
+    ${pr?`<span class="ex-pr">${TROPHY} ${fmtKg(pr)}</span>`:""}
     <span class="drawer-chev">›</span>
   </button>`;
 }
@@ -1686,10 +1689,10 @@ function exerciseDetailHTML(ex){
     </div>
     <div class="card"><h2>Registrar série</h2>
       ${ex.plan_load?`<div class="meta detail-meta">Carga do plano: ${esc(ex.plan_load)}</div>`:""}
-      ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span class="pr-label">${TROPHY} Recorde</span><b>${pr} kg</b></button>`:""}
+      ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span class="pr-label">${TROPHY} Recorde</span><b>${fmtKg(pr)}</b></button>`:""}
       <div class="row">
         <button class="primary" data-register="${esc(ex.name)}" type="button">Registrar série</button>
-        ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
+        ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(fmtKg(lastLoadFor(ex)))}</button>`:""}
       </div>
       <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
     </div>
@@ -1762,7 +1765,7 @@ function bindExerciseActions(scope){
  }));
  scope.querySelectorAll("[data-pr]").forEach(btn=>btn.addEventListener("click",()=>{
   const ex=exercises.find(e=>e.name===btn.dataset.pr); if(!ex)return; const hist=historyOf(ex);
-  showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${prOf(ex)} kg</b></div><p>${hist.length} sessão(ões) registrada(s). Toque em Histórico no exercício para ver série a série.</p>`);
+  showModal("Recorde · "+ex.name,`<div class="pr"><span class="pr-label">${TROPHY} Melhor carga</span><b>${fmtKg(prOf(ex))}</b></div><p>${hist.length} sessão(ões) registrada(s). Toque em Histórico no exercício para ver série a série.</p>`);
  }));
  scope.querySelectorAll("[data-repeat]").forEach(btn=>btn.addEventListener("click",async()=>{
   if(btn.disabled)return; btn.disabled=true;
@@ -1773,7 +1776,7 @@ function bindExerciseActions(scope){
    await saveSet(ex,Number(lastLoadFor(ex)),"",null,false,formOpen?{onSaved:({label,load:savedLoad})=>{
      const ncEl=slot.querySelector("input[name=nocount]"), fb=slot.querySelector(".save-feedback"), prog=slot.querySelector(".set-progress");
      if(ncEl)ncEl.checked=false; if(prog)prog.innerHTML=setProgressHTML(ex,false);
-     if(fb)fb.textContent=`✓ Série ${label} registrada · ${savedLoad} kg.`;
+     if(fb)fb.textContent=`✓ Série ${label} registrada · ${fmtKg(savedLoad)}.`;
    }}:undefined);
   }finally{btn.disabled=false}
  }));
@@ -1844,10 +1847,10 @@ function bindExerciseActions(scope){
           refreshProgress();
           if(!REDUCED)try{prog.animate([{opacity:.35,transform:"translateY(4px)"},{opacity:1,transform:"none"}],{duration:240,easing:"cubic-bezier(.32,.72,0,1)"})}catch(e){}
           const prescribed=prescribedSets(ex), current=nextSetNumber(ex);
-          fb.textContent=(previousPR&&savedLoad>previousPR)?`✓ Novo recorde: ${savedLoad} kg. Série ${current} pronta.`
+          fb.textContent=(previousPR&&savedLoad>previousPR)?`✓ Novo recorde: ${fmtKg(savedLoad)}. Série ${current} pronta.`
             :label==="—"?`✓ Registrado sem contar. Série ${current} pronta.`
-            :prescribed&&Number(label)>=prescribed?`✓ Série ${label} de ${prescribed} registrada · ${savedLoad} kg. Prescrição completa — finalize o registro quando quiser.`
-            :`✓ Série ${label} registrada · ${savedLoad} kg.`;
+            :prescribed&&Number(label)>=prescribed?`✓ Série ${label} de ${prescribed} registrada · ${fmtKg(savedLoad)}. Prescrição completa — finalize o registro quando quiser.`
+            :`✓ Série ${label} registrada · ${fmtKg(savedLoad)}.`;
           loadInput.focus({preventScroll:true}); loadInput.select?.();
         }});
       }finally{ submitBtn.disabled=false; finishBtn.disabled=false; delete form.dataset.saving; }
@@ -1859,7 +1862,7 @@ async function saveSet(ex,load,reps,label,force=false,opts){
   if(busy)return false; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
   if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return false}
   if(!force&&load>mutantThreshold(ex)){
-    showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${load} kg</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
+    showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${fmtKg(load)}</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
       `<button class="primary" id="mutantConfirm" type="button">Registrar mesmo assim</button>`);
     $("#mutantConfirm").addEventListener("click",async()=>{closeModal();await saveSet(ex,load,reps,label,true,opts)});
     return false;
@@ -1879,8 +1882,8 @@ async function saveSetInner(ex,load,reps,label,opts){
   }else{showBanner("Entre na sua conta para registrar.");return false}
   if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); return true; }
   render();
-  if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${load} kg</b></div><p>PR anterior: ${previousPR} kg. Comemora, mas mantém a técnica.</p>`);
-  else showBanner(label==="—"?`✓ Registrado sem contar série: ${esc(ex.name)} · ${load} kg.`:`✓ Série ${esc(label)} registrada: ${esc(ex.name)} · ${load} kg.`,true);
+  if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${fmtKg(load)}</b></div><p>PR anterior: ${fmtKg(previousPR)}. Comemora, mas mantém a técnica.</p>`);
+  else showBanner(label==="—"?`✓ Registrado sem contar série: ${esc(ex.name)} · ${fmtKg(load)}.`:`✓ Série ${esc(label)} registrada: ${esc(ex.name)} · ${fmtKg(load)}.`,true);
   return true;
 }
 function streakPhrase(){
@@ -2002,7 +2005,7 @@ function renderRecordes(){
   return `<section class="view">
     <div class="hero"><div class="kicker">Recordes</div><h1 data-count="${rows.length}">0</h1><p>exercícios com recorde registrado</p></div>
     ${monthlyRankingHTML()}
-    <div class="card">${rows.map((r,i)=>`<button class="pr pr-button" data-open-ex="${esc(r.ex.name)}" type="button" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${r.pr} kg</b></button>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
+    <div class="card">${rows.map((r,i)=>`<button class="pr pr-button" data-open-ex="${esc(r.ex.name)}" type="button" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${fmtKg(r.pr)}</b></button>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
   </section>`;
 }
 function renderCalendario(){
@@ -3045,7 +3048,7 @@ function openSettings(){
  document.querySelectorAll("[data-theme-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.theme=b.dataset.themePref;savePrefs();openSettings()}));
  document.querySelectorAll("[data-gender-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.gender=prefs.gender===b.dataset.genderPref?"":b.dataset.genderPref;savePrefs();openSettings()}));
  $("#exportProgressSettings").addEventListener("click",openExportProgress);
- $("#exportData").addEventListener("click",e=>{if(e.currentTarget.disabled)return;e.currentTarget.disabled=true;setTimeout(()=>e.currentTarget.disabled=false,1500);
+ $("#exportData").addEventListener("click",e=>{const btn=e.currentTarget;if(btn.disabled)return;btn.disabled=true;setTimeout(()=>{btn.disabled=false},1500);
   const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
  });
@@ -3053,6 +3056,10 @@ function openSettings(){
 }
 function maybeWhatsNew(){
  try{
+  // Aprovação pendente (?aprovar=) ou outro modal aberto: adia as novidades
+  // sem marcar como vistas — nunca sobrescreve o modal de aprovar.
+  const approvePending=(new URLSearchParams(location.search).get("aprovar")||"").replace(/[^A-Z0-9]/gi,"");
+  if(approvePending||document.querySelector("#modal"))return;
   if(localStorage.getItem("tga-whatsnew")!=="3.0"&&exercises.length){
    localStorage.setItem("tga-whatsnew","3.0");
    showModal("Novidades · v3.0","<p>Grafite + azul cobalto, transições novas, foto de perfil, mapa corporal, onboarding para montar seu treino e tudo salvo na sua conta Google.</p>");
