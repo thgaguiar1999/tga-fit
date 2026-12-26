@@ -412,3 +412,12 @@ svg.chart{width:100%;height:auto;display:block}
 @media (prefers-color-scheme:dark){.bm-chips span{background:#1e222b}}
 :root[data-theme="dark"] .bm-chips span{background:#1e222b}
 :root[data-theme="light"] .bm-chips span{background:#eceef2}
+
+/* QA destrutivo 2026-12-26: pior caso */
+*{min-width:0}
+.avatar,.ex-num,.drawer-ico,.drawer-chev,.ex-pr{flex-shrink:0}
+.profile-name,.profile-name-static,.ex-item-main,.drawer-label,.detail-title,.logline span,.pr span{overflow-wrap:anywhere}
+.profile-text,.ex-item-main,.drawer-label{flex:1}
+img{max-width:100%}
+@media (max-width:360px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.metric b{font-size:20px}.hero h1{font-size:30px}.drawer{width:min(88vw,340px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
