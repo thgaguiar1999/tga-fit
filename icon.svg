@@ -1,7 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#101319"/>
-  <circle cx="400" cy="96" r="150" fill="#2447d6" opacity="0.55"/>
-  <rect x="118" y="150" width="276" height="212" rx="52" fill="none" stroke="#2f5bff" stroke-width="26"/>
-  <text x="256" y="282" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="104" font-weight="900" letter-spacing="-4" fill="#ffffff">TGA</text>
-  <text x="256" y="330" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="40" font-weight="800" letter-spacing="10" fill="#7d9bff">FIT</text>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="0" y="0" width="512" height="512" fill="#000"/><g fill="none" stroke="#fff" stroke-width="19.3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 171.2 207.1 L 171.2 105.9 Q 171.2 75.1 202.0 75.1 L 310.0 75.1 Q 340.8 75.1 340.8 105.9 L 340.8 121.3"/>
+    <path d="M 298.4 165.6 L 323.5 165.6 Q 340.8 165.6 340.8 183.0 L 340.8 207.1"/>
+    <circle cx="256.0" cy="252.4" r="96.4"/>
+    <path d="M 256.0 208.1 L 220.3 288.0 L 291.7 288.0 Z"/></g><text x="256.0" y="450.56" text-anchor="middle" font-family="Archivo Black, Archivo" font-weight="900" font-size="66.56" letter-spacing="-1"><tspan fill="#fff">TGA </tspan><tspan fill="#1763ff">FIT</tspan></text></svg>
