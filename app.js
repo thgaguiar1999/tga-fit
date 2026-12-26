@@ -917,9 +917,11 @@ function lastLoadFor(ex){
 
 
 // ===== Histórico de treinos e troca de treino =====
-// Sem tabela nova no banco (schema intacto): a versão anterior fica como
-// snapshot neste aparelho, ligada à conta. Logs/cargas nunca são apagados
-// numa troca — só as linhas de exercícios atuais são substituídas.
+// Versões anteriores ficam na tabela workout_history do banco (RLS por
+// pessoa), com cache/fallback neste aparelho. Logs/cargas nunca são
+// apagados numa troca — só os exercícios atuais são substituídos.
+let workoutHistoryCache=null, workoutHistoryFromDb=false;
+const WORKOUT_HISTORY_MAX_BYTES=240*1024;
 function accountKey(prefix){return prefix+"-"+(user&&user.id?user.id:"local")}
 function exercisesSignature(list){
  const raw=(list||[]).map(e=>[e.workout,e.position,e.name,e.sets_reps].join("|")).sort().join(";");
@@ -942,11 +944,62 @@ function snapshotCurrentWorkout(reason){
     sets_reps:e.sets_reps||"",technique:e.technique||"",rest:e.rest||"",plan_load:e.plan_load||"",
     video_url:e.video_url||"",video_author:e.video_author||""}))};
 }
-function archiveCurrentWorkout(reason){
+function historyKeyOf(h){return (h&&h.id)||((h&&h.signature||"")+"|"+(h&&h.date||""))}
+async function fetchWorkoutHistory(){
+ const local=loadWorkoutHistory();
+ if(!sb||!user){workoutHistoryCache=local;workoutHistoryFromDb=false;return local}
+ try{
+  const {data,error}=await sb.from("workout_history")
+   .select("id,created_at,snapshot,label").eq("user_id",user.id)
+   .order("created_at",{ascending:false}).limit(10);
+  if(error)throw error;
+  let db=(data||[]).map(r=>({...r.snapshot,db_id:r.id,
+    saved_at:r.snapshot&&r.snapshot.saved_at||r.created_at,
+    date:(r.snapshot&&r.snapshot.date)||String(r.created_at).slice(0,10)}))
+   .filter(h=>h&&Array.isArray(h.exercises));
+  // Migra histórico local antigo uma vez, sem duplicar (id do snapshot)
+  const known=new Set(db.map(historyKeyOf));
+  const missing=local.filter(h=>!known.has(historyKeyOf(h))&&
+    JSON.stringify(h).length<=WORKOUT_HISTORY_MAX_BYTES);
+  if(missing.length){
+   const ins=await sb.from("workout_history").insert(missing.map(h=>({
+    user_id:user.id,snapshot:h,label:(h.reason||"treino anterior").slice(0,120)})));
+   if(!ins.error){
+    const again=await sb.from("workout_history")
+     .select("id,created_at,snapshot,label").eq("user_id",user.id)
+     .order("created_at",{ascending:false}).limit(10);
+    if(!again.error&&again.data)db=again.data.map(r=>({...r.snapshot,db_id:r.id,
+      saved_at:r.snapshot&&r.snapshot.saved_at||r.created_at,
+      date:(r.snapshot&&r.snapshot.date)||String(r.created_at).slice(0,10)}))
+      .filter(h=>h&&Array.isArray(h.exercises));
+   }
+  }
+  workoutHistoryCache=db.slice(0,10); workoutHistoryFromDb=true;
+  saveWorkoutHistory(workoutHistoryCache); // cache p/ fallback offline
+  return workoutHistoryCache;
+ }catch(e){
+  workoutHistoryCache=local; workoutHistoryFromDb=false; return local;
+ }
+}
+async function archiveCurrentWorkout(reason){
  if(!exercises.length)return true;
- const snap=snapshotCurrentWorkout(reason), hist=loadWorkoutHistory();
+ const snap=snapshotCurrentWorkout(reason);
+ if(JSON.stringify(snap).length>WORKOUT_HISTORY_MAX_BYTES)return false;
+ const hist=workoutHistoryCache||await fetchWorkoutHistory();
  if(hist[0]&&hist[0].signature===snap.signature&&hist[0].date===snap.date)return true; // retry não duplica
- return saveWorkoutHistory([snap,...hist]);
+ if(sb&&user){
+  const {data,error}=await sb.from("workout_history").insert({
+   user_id:user.id,snapshot:snap,label:(reason||"treino anterior").slice(0,120)}).select("id").single();
+  if(!error){
+   snap.db_id=data&&data.id;
+   workoutHistoryCache=[snap,...hist].slice(0,10); workoutHistoryFromDb=true;
+   saveWorkoutHistory(workoutHistoryCache); return true;
+  }
+  // banco falhou: fallback local, troca não perde o anterior
+ }
+ const ok=saveWorkoutHistory([snap,...loadWorkoutHistory()]);
+ if(ok)workoutHistoryCache=[snap,...hist].slice(0,10);
+ return ok;
 }
 // ===== Arquivo do treino (salvar no celular / enviar de volta) =====
 const WORKOUT_FILE_MAX_BYTES=1024*1024;
@@ -1038,7 +1091,7 @@ async function onWorkoutFileChosen(file){
   title:"Importar treino do arquivo?",
   text:"Arquivo"+(parsed.date?" de "+fmtDate(parsed.date):"")+": "+parsed.rows.length+" exercício(s) em "+
        letters.length+" treino(s)"+(focus?" — "+focus:"")+". Ele vira o treino atual; "+
-       (exercises.length?"o de hoje vai para o histórico deste aparelho e ":"")+
+       (exercises.length?"o de hoje vai para o histórico da sua conta e ":"")+
        "nenhuma carga registrada é apagada. Confira a lista antes de confirmar.",
   extraHTML:`<details class="howto" open><summary>Exercícios do arquivo</summary><ul class="history-ex-list">${list}</ul></details>`,
   confirmLabel:exercises.length?"Importar e guardar o atual":"Importar este treino",
@@ -1098,8 +1151,8 @@ function cancelNewWorkout(){
 // Substitui os exercícios atuais. Arquiva o atual antes; se a inserção
 // falhar no banco, reinsere o anterior. Logs não são tocados.
 async function replaceCurrentExercises(rows,newMeta,reason){
- if(!archiveCurrentWorkout(reason)){
-  showBanner("Não consegui guardar o treino atual no histórico deste aparelho (armazenamento cheio?). Nada foi substituído.");
+ if(!await archiveCurrentWorkout(reason)){
+  showBanner("Não consegui guardar o treino atual no histórico. Nada foi substituído.");
   return false;
  }
  const oldRows=snapshotCurrentWorkout(reason).exercises;
@@ -1111,7 +1164,7 @@ async function replaceCurrentExercises(rows,newMeta,reason){
    const back=await sb.from("exercises").insert(oldRows.map(e=>({user_id:user.id,...e})));
    try{await loadFromSupabase()}catch(_){}
    showBanner(back.error
-     ?"A troca falhou e a restauração também: "+esc(ins.error.message)+". O treino anterior está no Histórico de treinos deste aparelho."
+     ?"A troca falhou e a restauração também: "+esc(ins.error.message)+". O treino anterior está no Histórico de treinos."
      :"A troca falhou ("+esc(ins.error.message)+") e seu treino anterior foi restaurado. Nada se perdeu.");
    render(); return false;
   }
@@ -1137,8 +1190,9 @@ function historySummary(h){
   return "Treino "+l+(f?" ("+f+")":"")}).join(" · ");
  return {letters,focus};
 }
-function openWorkoutHistory(){
- const hist=loadWorkoutHistory();
+async function openWorkoutHistory(){
+ showModal("Histórico de treinos",`<p class="muted">Carregando versões anteriores…</p>`);
+ const hist=await fetchWorkoutHistory();
  const body=hist.length?hist.map((h,i)=>{
   const sum=historySummary(h);
   return `<div class="history-item">
@@ -1154,7 +1208,7 @@ function openWorkoutHistory(){
    </div></div>`;
  }).join(""):`<p class="muted">Nenhuma versão anterior guardada ainda. Ao adicionar um novo treino, o atual fica aqui.</p>`;
  showModal("Histórico de treinos",`
-  <p class="small muted">Versões anteriores ficam guardadas neste aparelho, ligadas à sua conta (sem tabela nova no banco). Sair da conta apaga este histórico local — salve o treino em arquivo no celular para guardar fora e enviar de volta quando quiser. Suas cargas registradas nunca são apagadas numa troca.</p>
+  <p class="small muted">${workoutHistoryFromDb?"Versões anteriores ficam guardadas na sua conta, no banco — sair da conta ou trocar de celular não apaga.":"Não consegui ler o banco agora; mostrando a cópia deste aparelho."} Suas cargas registradas nunca são apagadas numa troca.</p>
   <div class="row">
    ${exercises.length?`<button class="ghost" id="saveCurrentWorkoutFile" type="button">Salvar treino atual em arquivo</button>`:""}
    <label class="ghost file-btn">Enviar arquivo de treino<input data-workout-file-input type="file" accept="application/json,.json" hidden></label>
@@ -1166,15 +1220,15 @@ function openWorkoutHistory(){
  });
  bindWorkoutFileInput();
  document.querySelectorAll("[data-download-history]").forEach(b=>b.addEventListener("click",()=>{
-  const h=loadWorkoutHistory()[Number(b.dataset.downloadHistory)]; if(!h||b.disabled)return;
+  const h=(workoutHistoryCache||[])[Number(b.dataset.downloadHistory)]; if(!h||b.disabled)return;
   b.disabled=true; saveWorkoutFile(h).finally(()=>{b.disabled=false});
  }));
  document.querySelectorAll("[data-restore-history]").forEach(b=>b.addEventListener("click",()=>{
-  const h=loadWorkoutHistory()[Number(b.dataset.restoreHistory)]; if(!h)return;
+  const h=(workoutHistoryCache||[])[Number(b.dataset.restoreHistory)]; if(!h)return;
   confirmWorkoutSwap({
    title:"Restaurar treino anterior?",
    text:"O treino de "+fmtDate(h.date)+" ("+h.exercises.length+" exercícios) volta a ser o atual. "+
-        "O treino de hoje vai para o histórico deste aparelho e nenhuma carga registrada é apagada.",
+        "O treino de hoje vai para o histórico da sua conta e nenhuma carga registrada é apagada.",
    confirmLabel:"Restaurar e guardar o atual",saveCurrentFile:exercises.length>0,
    onConfirm:async()=>{
     const ok=await replaceCurrentExercises(h.exercises.map(e=>({...e})),
@@ -1243,7 +1297,7 @@ function onboardingHTML(){
   body=reviewHTML(onboardingStep==="manual");
  }
  const hero=replacingWorkout
-  ?`<div class="hero onboard-hero"><div class="kicker">Novo treino</div><h1>Adicionar novo treino</h1><p>Importe ou monte o próximo treino. Antes de substituir, você confirma: o atual fica no Histórico de treinos deste aparelho e nenhuma carga registrada é apagada.</p>
+  ?`<div class="hero onboard-hero"><div class="kicker">Novo treino</div><h1>Adicionar novo treino</h1><p>Importe ou monte o próximo treino. Antes de substituir, você confirma: o atual fica no Histórico de treinos da sua conta e nenhuma carga registrada é apagada.</p>
     <button class="ghost" id="cancelNewWorkout" type="button">‹ Voltar ao treino atual</button></div>`
   :`<div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu dashboard nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>`;
  return `<section class="view onboarding">${hero}${body}</section>`;
@@ -1304,12 +1358,12 @@ async function saveDraftInner(){
   confirmWorkoutSwap({
    title:"Substituir o treino atual?",
    text:"O novo treino ("+rows.length+" exercícios em "+draftWorkouts.length+" treino(s)) vira o atual. "+
-        "O treino de hoje ("+oldCount+" exercícios em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos deste aparelho, "+
-        "ligado à sua conta, e nenhuma carga registrada é apagada.",
+        "O treino de hoje ("+oldCount+" exercícios em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos da sua conta, "+
+        "e nenhuma carga registrada é apagada.",
    confirmLabel:"Confirmar substituição",saveCurrentFile:true,
    onConfirm:async()=>{
     const ok=await replaceCurrentExercises(rows,newMeta,"substituído");
-    if(ok)finishWorkoutSwap("✓ Novo treino ativo. O anterior ficou no histórico deste aparelho e suas cargas foram mantidas.");
+    if(ok)finishWorkoutSwap("✓ Novo treino ativo. O anterior ficou no histórico da sua conta e suas cargas foram mantidas.");
    }});
   return;
  }
@@ -2036,7 +2090,7 @@ async function bindAuth(){
     btn.textContent=user?"Sair":"Entrar com Google";
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
-      tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
+      workoutHistoryCache=null;workoutHistoryFromDb=false;tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
       try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
         "tga-workout-history-"+(was&&was.id?was.id:"local"),"tga-current-workout-"+(was&&was.id?was.id:"local"),
         "tga-2month-dismissed-"+(was&&was.id?was.id:"local")].forEach(k=>localStorage.removeItem(k))}catch(e){}
