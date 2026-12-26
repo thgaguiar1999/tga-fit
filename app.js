@@ -404,10 +404,69 @@ function prOf(ex){
   if(!mine.length) return null;
   return Math.max(...mine.map(l=>Number(l.load_kg)));
 }
+
+// Ordem de execução das séries de um exercício num dia (só exibição;
+// nunca reordena o banco). O id do banco é uuid aleatório e a importação
+// em lote grava created_at igual p/ tudo — por isso strip 3 aparecia na
+// frente da série 1. Regra: série 1,2,3,4 e drop/strip/rest pause logo
+// DEPOIS da série a que pertencem (sem pai no rótulo = depois da última
+// série numerada, que é onde drop/strip sempre acontecem). Quando o
+// registro foi feito série a série no app, created_at distinto e coerente
+// com a numeração manda (drop no meio fica no meio). "Não contar" (—) é
+// aquecimento: antes da série 1, salvo created_at confiável dizendo outra
+// coisa. Rótulo vazio/pulado vai pro fim.
+function setExecutionRank(label,maxNumbered){
+  const raw=String(label==null?"":label).trim().toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  if(!raw) return [maxNumbered+1,2,0];
+  if(raw==="—"||raw==="-"||/aquecimento|warm/.test(raw)) return [0,0,0];
+  const plain=raw.match(/^(\d+)$/);
+  if(plain) return [Number(plain[1]),0,0];
+  const tech=raw.match(/(drop|strip|rest\s*pause|cluster|parcial)/);
+  if(tech){
+    // pai explícito: "4 + drop", "drop da série 4", "série 4 drop 1"
+    const parent=raw.match(/^(\d+)\s*(?:\+|-|–|—)?\s*(?:drop|strip|rest|cluster|parcial)/)
+      ||raw.match(/(?:serie|s)\s*(\d+)/);
+    const after=raw.slice(raw.indexOf(tech[1])+tech[1].length);
+    const k=after.match(/(\d+)/);
+    return [parent?Number(parent[1]):maxNumbered,1,k?Number(k[1]):0];
+  }
+  const numbered=raw.match(/(\d+)/);
+  if(numbered) return [Number(numbered[1]),1,0];
+  return [maxNumbered+1,2,0];
+}
+function sortSetsExecution(sets){
+  const list=(Array.isArray(sets)?sets:[]).map((l,i)=>({l,i,
+    t:Date.parse(l&&l.created_at||""),
+    idNum:/^\d+$/.test(String(l&&l.id==null?"":l.id))?Number(l.id):NaN}));
+  if(list.length<2) return list.map(o=>o.l);
+  const maxNumbered=Math.max(0,...list.map(o=>{
+    const m=String(o.l.set_label==null?"":o.l.set_label).trim().match(/^(\d+)$/);
+    return m?Number(m[1]):0;
+  }));
+  list.forEach(o=>{o.rank=setExecutionRank(o.l.set_label,maxNumbered)});
+  const cmpRank=(a,b)=>a.rank[0]-b.rank[0]||a.rank[1]-b.rank[1]||a.rank[2]-b.rank[2];
+  // created_at só manda se for registro real série a série: todos com
+  // horário, horários distintos e numeração crescente no tempo. Lote
+  // importado (mesmo instante) e uuid aleatório não mandam em nada.
+  const numbered=list.filter(o=>o.rank[1]===0&&o.rank[0]>0)
+    .sort((a,b)=>a.rank[0]-b.rank[0]);
+  const trustTime=list.every(o=>Number.isFinite(o.t))
+    &&new Set(list.map(o=>o.t)).size===list.length
+    &&numbered.every((o,i)=>i===0||o.t>numbered[i-1].t);
+  list.sort((a,b)=>{
+    if(trustTime) return a.t-b.t||cmpRank(a,b)||a.i-b.i;
+    return cmpRank(a,b)
+      ||((Number.isFinite(a.t)&&Number.isFinite(b.t))?a.t-b.t:0)
+      ||((Number.isFinite(a.idNum)&&Number.isFinite(b.idNum))?a.idNum-b.idNum:0)
+      ||a.i-b.i;
+  });
+  return list.map(o=>o.l);
+}
 function historyOf(ex){
   const byDate={};
   logsOfExercise(ex).forEach(l=>{ (byDate[l.date]=byDate[l.date]||[]).push(l); });
-  return Object.keys(byDate).sort().reverse().map(date=>({date,sets:byDate[date]}));
+  return Object.keys(byDate).sort().reverse().map(date=>({date,sets:sortSetsExecution(byDate[date])}));
 }
 // ===== Gráfico de progressão (legível no iPhone) =====
 // viewBox ~largura do celular: texto em tamanho real, sem encolher.
@@ -1469,7 +1528,7 @@ function calendarHTML(){
         return {name,i,pos:ex?Number(ex.position)||999:999};
       }).sort((a,b)=>a.pos-b.pos||a.i-b.i).map(o=>o.name);
       detail=`<details open class="day-detail"><summary>${fmtDate(selectedDay)} · Treino ${esc(dayLogs[0].workout)} · ${Object.keys(byEx).length} ${Object.keys(byEx).length===1?"exercício":"exercícios"}</summary>${
-        dayOrder.map(name=>[name,byEx[name]]).map(([name,sets])=>`<div class="logline day-ex"><span class="day-ex-name">${esc(name)}</span><span class="day-ex-sets">${sets.map(s=>`<span class="set-pill">${esc(s.set_label||"")} · ${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span></div>`).join("")
+        dayOrder.map(name=>[name,sortSetsExecution(byEx[name])]).map(([name,sets])=>`<div class="logline day-ex"><span class="day-ex-name">${esc(name)}</span><span class="day-ex-sets">${sets.map(s=>`<span class="set-pill">${esc(s.set_label||"")} · ${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span></div>`).join("")
       }</details>`;
     }else{
       detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança e sem quebrar a ofensiva.":"nenhum treino registrado."}</p>`;
@@ -2070,7 +2129,7 @@ function progressReport(days){
   const workoutDetails=letters.map(letter=>{
    const prescribed=exercises.filter(e=>e.workout===letter).sort((a,b)=>(a.position||0)-(b.position||0));
    const items=prescribed.map(ex=>{
-    const mine=dayLogs.filter(l=>l.workout===letter&&logMatchesExercise(l,ex));
+    const mine=sortSetsExecution(dayLogs.filter(l=>l.workout===letter&&logMatchesExercise(l,ex)));
     const numbered=new Set(mine.map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
     const uncounted=mine.filter(l=>!(parseInt(l.set_label,10)>0)).length;
     const pres=prescribedSets(ex);
