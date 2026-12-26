@@ -101,6 +101,7 @@ let lastTabIndex=0;
 let detailExercise=null, drawerOpen=false;
 let profile={display_name:"Seu nome", avatar_url:""};
 let onboardingStep="choose", draftWorkouts=[], draftSource="", onboardingMessage="", manualLetter="A", libraryGroup="Peito", pdfBusy=false;
+let replacingWorkout=false;
 let workoutMeta={}; try{workoutMeta=JSON.parse(localStorage.getItem("tga-workout-meta")||"{}")}catch(e){}
 
 function loadLocalProfile(){
@@ -182,6 +183,9 @@ function renderDrawer(){
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
    <div class="drawer-foot">
+     <button class="drawer-item" id="drawerNewWorkout" type="button"><span class="drawer-ico">+</span><span class="drawer-label">Adicionar novo treino<small>Importar ou montar outro</small></span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerHistory" type="button"><span class="drawer-ico">◷</span><span class="drawer-label">Histórico de treinos<small>Versões anteriores guardadas</small></span><span class="drawer-chev">›</span></button>
+     <button class="drawer-item" id="drawerExport" type="button"><span class="drawer-ico">⇩</span><span class="drawer-label">Exportar progresso<small>PDF para o seu personal</small></span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerSettings" type="button"><span class="drawer-ico">⚙</span><span class="drawer-label">Ajustes</span><span class="drawer-chev">›</span></button>
      <button class="drawer-item" id="drawerAuth" type="button"><span class="drawer-ico">⎋</span><span class="drawer-label">${user?"Sair":(sb?"Entrar com Google":"Demo local")}</span><span class="drawer-chev">›</span></button>
      <p class="small muted drawer-ver">TGA Fit · v3.0</p>
@@ -191,6 +195,9 @@ function renderDrawer(){
   d.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.go)));
   $("#drawerClose").addEventListener("click",closeDrawer);
   $("#drawerAvatar").addEventListener("click",()=>{closeDrawer();changePhoto();});
+  $("#drawerNewWorkout").addEventListener("click",()=>{closeDrawer();startNewWorkout();});
+  $("#drawerHistory").addEventListener("click",()=>{closeDrawer();openWorkoutHistory();});
+  $("#drawerExport").addEventListener("click",()=>{closeDrawer();openExportProgress();});
   $("#drawerSettings").addEventListener("click",()=>{closeDrawer();openSettings();});
   $("#drawerAuth").addEventListener("click",()=>{closeDrawer();$("#authBtn").click();});
 }
@@ -286,6 +293,73 @@ function exerciseCountInWeek(iso){
 function sessionsInWeek(iso){
   const mon=isoOf(mondayOf(iso)), sun=addDays(mon,6);
   return new Set(logs.filter(l=>l.date>=mon&&l.date<=sun).map(l=>l.date)).size;
+}
+// ===== Consistência e aderência à planilha =====
+// Aderência = séries numeradas feitas (limitadas ao prescrito por exercício)
+// ÷ séries prescritas do treino naquele dia. Exercício sem prescrição
+// legível fica fora da conta — nada é inventado.
+function validISODate(iso){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(iso||"")))return false;
+  const d=parseISO(iso); return isoOf(d)===iso;
+}
+function workoutAdherence(date,letter,dayLogs){
+  const prescribed=exercises.filter(e=>e.workout===letter).sort((a,b)=>(a.position||0)-(b.position||0));
+  let expected=0,done=0,doneRaw=0,unprescribed=0,skipped=0,partial=0;
+  prescribed.forEach(ex=>{
+    const mine=(dayLogs||logs).filter(l=>l.date===date&&l.workout===letter&&logMatchesExercise(l,ex));
+    const numbered=new Set(mine.map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
+    const pres=prescribedSets(ex);
+    if(!pres){unprescribed++;return;}
+    expected+=pres; done+=Math.min(numbered.size,pres); doneRaw+=numbered.size;
+    if(!mine.length)skipped++; else if(numbered.size<pres)partial++;
+  });
+  return {date,letter,focus:(workouts.find(w=>w.letter===letter)||{}).focus||"",
+    expected,done,extraSets:Math.max(0,doneRaw-expected),unprescribed,skipped,partial,
+    pct:expected?Math.round(done/expected*100):null};
+}
+function sessionAdherences(start,end){
+  const inRange=logs.filter(l=>validISODate(l.date)&&l.date>=start&&l.date<=end);
+  const dates=[...new Set(inRange.map(l=>l.date))].sort();
+  const out=[];
+  dates.forEach(date=>{
+    const dayLogs=inRange.filter(l=>l.date===date);
+    [...new Set(dayLogs.map(l=>l.workout).filter(Boolean))].sort()
+      .forEach(letter=>out.push(workoutAdherence(date,letter,dayLogs)));
+  });
+  return out;
+}
+// Treinos por semana do calendário (seg–dom) dentro do período.
+// Semana cortada pelo início do período ou ainda em andamento = parcial.
+function weeklyTrainingCounts(start,end){
+  if(!validISODate(start)||!validISODate(end)||start>end)return[];
+  const weeks=[];
+  for(let mon=isoOf(mondayOf(start));mon<=end;mon=addDays(mon,7)){
+    const sun=addDays(mon,6);
+    const from=mon<start?start:mon, to=sun>end?end:sun;
+    const sessions=new Set(logs.filter(l=>validISODate(l.date)&&l.date>=from&&l.date<=to).map(l=>l.date)).size;
+    weeks.push({start:mon,end:sun,from,to,sessions,partial:mon<start||sun>end});
+  }
+  return weeks;
+}
+// Tendência só com semanas completas: média das 2 últimas vs. 2 anteriores
+// (ou última vs. anterior, se só houver 2–3). Diferença <0,5 = mantendo.
+function consistencyTrend(weeks){
+  const complete=(weeks||[]).filter(w=>!w.partial);
+  if(complete.length<2)return{label:"sem semanas completas suficientes",detail:"",complete:complete.length};
+  const n=complete.length>=4?2:1;
+  const recent=complete.slice(-n), prior=complete.slice(-2*n,-n);
+  const avg=a=>a.reduce((s,w)=>s+w.sessions,0)/a.length;
+  const r=avg(recent),q=avg(prior),diff=r-q;
+  const label=diff>=0.5?"subindo":diff<=-0.5?"caindo":"mantendo";
+  const fmt=v=>v.toLocaleString("pt-BR",{maximumFractionDigits:1});
+  return{label,complete:complete.length,
+    detail:n>1
+      ?"média de "+fmt(r)+" treino(s)/semana nas 2 últimas semanas completas, contra "+fmt(q)+" nas 2 anteriores"
+      :"média de "+fmt(r)+" treino(s)/semana na última semana completa, contra "+fmt(q)+" na anterior"};
+}
+function weekdayName(iso){
+  const n=parseISO(iso).toLocaleDateString("pt-BR",{weekday:"long"});
+  return n.charAt(0).toUpperCase()+n.slice(1);
 }
 // Volume semanal: soma de todas as cargas registradas na semana (seg–dom).
 // Carga inválida/negativa/absurda do banco não entra (QA break-ui).
@@ -782,6 +856,175 @@ function lastLoadFor(ex){
  return mine[0]?.load_kg||"";
 }
 
+
+// ===== Histórico de treinos e troca de treino =====
+// Sem tabela nova no banco (schema intacto): a versão anterior fica como
+// snapshot neste aparelho, ligada à conta. Logs/cargas nunca são apagados
+// numa troca — só as linhas de exercícios atuais são substituídas.
+function accountKey(prefix){return prefix+"-"+(user&&user.id?user.id:"local")}
+function exercisesSignature(list){
+ const raw=(list||[]).map(e=>[e.workout,e.position,e.name,e.sets_reps].join("|")).sort().join(";");
+ let h=0; for(let i=0;i<raw.length;i++){h=((h<<5)-h+raw.charCodeAt(i))|0}
+ return "v"+(list||[]).length+"-"+(h>>>0).toString(36);
+}
+function loadWorkoutHistory(){
+ try{const v=JSON.parse(localStorage.getItem(accountKey("tga-workout-history"))||"[]");
+  return Array.isArray(v)?v.filter(x=>x&&Array.isArray(x.exercises)).slice(0,10):[]}catch(e){return[]}
+}
+function saveWorkoutHistory(list){
+ try{localStorage.setItem(accountKey("tga-workout-history"),JSON.stringify(list.slice(0,10)));return true}catch(e){return false}
+}
+function snapshotCurrentWorkout(reason){
+ return {id:Date.now()+"-"+Math.random().toString(36).slice(2,8),
+  saved_at:new Date().toISOString(),date:todayISO(),reason:reason||"substituído",
+  signature:exercisesSignature(exercises),logs_count:logs.length,
+  workout_meta:JSON.parse(JSON.stringify(workoutMeta||{})),
+  exercises:exercises.map(e=>({workout:e.workout,position:e.position,name:e.name,key:e.key||"",
+    sets_reps:e.sets_reps||"",technique:e.technique||"",rest:e.rest||"",plan_load:e.plan_load||"",
+    video_url:e.video_url||"",video_author:e.video_author||""}))};
+}
+function archiveCurrentWorkout(reason){
+ if(!exercises.length)return true;
+ const snap=snapshotCurrentWorkout(reason), hist=loadWorkoutHistory();
+ if(hist[0]&&hist[0].signature===snap.signature&&hist[0].date===snap.date)return true; // retry não duplica
+ return saveWorkoutHistory([snap,...hist]);
+}
+function setCurrentWorkoutSince(date){
+ try{localStorage.setItem(accountKey("tga-current-workout"),
+  JSON.stringify({since:date||todayISO(),signature:exercisesSignature(exercises)}))}catch(e){}
+}
+function currentWorkoutSince(){
+ if(!exercises.length)return null;
+ const sig=exercisesSignature(exercises);
+ try{const v=JSON.parse(localStorage.getItem(accountKey("tga-current-workout"))||"null");
+  if(v&&v.signature===sig&&validISODate(v.since))return v.since}catch(e){}
+ const created=exercises.map(e=>String(e.created_at||"").slice(0,10)).filter(validISODate).sort();
+ if(created.length)return created[0];
+ const firstLog=logs.map(l=>l.date).filter(validISODate).sort();
+ return firstLog.length?firstLog[0]:null; // sem data conhecida, não inventa
+}
+function addMonthsISO(iso,n){
+ const d=parseISO(iso), day=d.getDate();
+ d.setDate(1); d.setMonth(d.getMonth()+n);
+ const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+ d.setDate(Math.min(day,last)); return isoOf(d);
+}
+function twoMonthNotice(){
+ const since=currentWorkoutSince();
+ if(!since||since>addMonthsISO(todayISO(),-2))return null;
+ let dismissed=""; try{dismissed=localStorage.getItem(accountKey("tga-2month-dismissed"))||""}catch(e){}
+ if(dismissed===exercisesSignature(exercises))return null; // dispensou: não volta pra este treino
+ return {since};
+}
+function dismissTwoMonthNotice(){
+ try{localStorage.setItem(accountKey("tga-2month-dismissed"),exercisesSignature(exercises))}catch(e){}
+}
+function startNewWorkout(){
+ if(sb&&!user){showBanner("Entre com Google primeiro para trocar o treino da sua conta.");return}
+ replacingWorkout=exercises.length>0;
+ onboardingStep="choose"; draftWorkouts=[]; draftSource=""; onboardingMessage="";
+ detailExercise=null; persistDraft();
+ transitionTo(()=>{render();window.scrollTo({top:0})});
+}
+function cancelNewWorkout(){
+ replacingWorkout=false; onboardingStep="choose"; draftWorkouts=[]; onboardingMessage="";
+ try{localStorage.removeItem("tga-draft")}catch(e){}
+ tab="Resumo"; transitionTo(()=>{render();window.scrollTo({top:0})});
+}
+// Substitui os exercícios atuais. Arquiva o atual antes; se a inserção
+// falhar no banco, reinsere o anterior. Logs não são tocados.
+async function replaceCurrentExercises(rows,newMeta,reason){
+ if(!archiveCurrentWorkout(reason)){
+  showBanner("Não consegui guardar o treino atual no histórico deste aparelho (armazenamento cheio?). Nada foi substituído.");
+  return false;
+ }
+ const oldRows=snapshotCurrentWorkout(reason).exercises;
+ if(sb&&user){
+  const del=await sb.from("exercises").delete().eq("user_id",user.id);
+  if(del.error){showBanner("Não consegui substituir: "+esc(del.error.message)+". Seu treino atual continua como estava.");return false}
+  const ins=await sb.from("exercises").insert(rows.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}))).select();
+  if(ins.error){
+   const back=await sb.from("exercises").insert(oldRows.map(e=>({user_id:user.id,...e})));
+   try{await loadFromSupabase()}catch(_){}
+   showBanner(back.error
+     ?"A troca falhou e a restauração também: "+esc(ins.error.message)+". O treino anterior está no Histórico de treinos deste aparelho."
+     :"A troca falhou ("+esc(ins.error.message)+") e seu treino anterior foi restaurado. Nada se perdeu.");
+   render(); return false;
+  }
+  exercises=ins.data||rows;
+ }else if(!sb){
+  exercises=rows; saveLocalData(); // logs preservados
+ }else{
+  showBanner("Entre com Google para salvar o treino na sua conta."); return false;
+ }
+ workoutMeta=newMeta||{}; saveWorkoutMeta(); sanitizeData(); deriveWorkouts();
+ setCurrentWorkoutSince(todayISO());
+ return true;
+}
+function finishWorkoutSwap(message){
+ replacingWorkout=false; onboardingStep="choose"; draftWorkouts=[]; draftSource=""; onboardingMessage="";
+ try{localStorage.removeItem("tga-draft")}catch(e){}
+ tab="Resumo"; detailExercise=null; render(); window.scrollTo({top:0});
+ showBanner(message,true);
+}
+function historySummary(h){
+ const letters=[...new Set(h.exercises.map(e=>e.workout))].sort();
+ const focus=letters.map(l=>{const f=h.workout_meta&&h.workout_meta[l]&&h.workout_meta[l].focus;
+  return "Treino "+l+(f?" ("+f+")":"")}).join(" · ");
+ return {letters,focus};
+}
+function openWorkoutHistory(){
+ const hist=loadWorkoutHistory();
+ const body=hist.length?hist.map((h,i)=>{
+  const sum=historySummary(h);
+  return `<div class="history-item">
+   <p><b>${esc(fmtDate(h.date))}</b> · ${sum.letters.length} treino(s) · ${h.exercises.length} exercício(s)</p>
+   <p class="small muted">${esc(sum.focus)}${h.logs_count?" · "+h.logs_count+" registro(s) de carga na época":""}</p>
+   <details class="howto"><summary>Ver exercícios</summary>
+    <ul class="history-ex-list">${h.exercises.slice().sort((a,b)=>String(a.workout).localeCompare(String(b.workout))||(a.position||0)-(b.position||0))
+      .map(e=>`<li>Treino ${esc(e.workout)} · ${esc(e.name)}${e.sets_reps?" — "+esc(e.sets_reps):""}</li>`).join("")}</ul>
+   </details>
+   <div class="row">
+    <button class="primary" data-restore-history="${i}" type="button">Restaurar este treino</button>
+    <button class="ghost" data-download-history="${i}" type="button">Baixar cópia (JSON)</button>
+   </div></div>`;
+ }).join(""):`<p class="muted">Nenhuma versão anterior guardada ainda. Ao adicionar um novo treino, o atual fica aqui.</p>`;
+ showModal("Histórico de treinos",`
+  <p class="small muted">Versões anteriores ficam guardadas neste aparelho, ligadas à sua conta (sem tabela nova no banco). Sair da conta apaga este histórico local — baixe uma cópia se quiser guardar fora. Suas cargas registradas nunca são apagadas numa troca.</p>
+  ${body}`);
+ document.querySelectorAll("[data-download-history]").forEach(b=>b.addEventListener("click",()=>{
+  const h=loadWorkoutHistory()[Number(b.dataset.downloadHistory)]; if(!h)return;
+  const blob=new Blob([JSON.stringify(h,null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download="tga-fit-treino-anterior-"+h.date+".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+ }));
+ document.querySelectorAll("[data-restore-history]").forEach(b=>b.addEventListener("click",()=>{
+  const h=loadWorkoutHistory()[Number(b.dataset.restoreHistory)]; if(!h)return;
+  confirmWorkoutSwap({
+   title:"Restaurar treino anterior?",
+   text:"O treino de "+fmtDate(h.date)+" ("+h.exercises.length+" exercícios) volta a ser o atual. "+
+        "O treino de hoje vai para o histórico deste aparelho e nenhuma carga registrada é apagada.",
+   confirmLabel:"Restaurar e guardar o atual",
+   onConfirm:async()=>{
+    const ok=await replaceCurrentExercises(h.exercises.map(e=>({...e})),
+      JSON.parse(JSON.stringify(h.workout_meta||{})),"restaurado");
+    if(ok)finishWorkoutSwap("✓ Treino anterior restaurado. O de hoje ficou no histórico e suas cargas foram mantidas.");
+   }});
+ }));
+}
+function confirmWorkoutSwap({title,text,confirmLabel,onConfirm}){
+ showModal(title,`<p>${esc(text)}</p>
+  <div class="row"><button class="primary" id="confirmSwap" type="button">${esc(confirmLabel)}</button></div>`);
+ $("#confirmSwap").addEventListener("click",async e=>{
+  if(busy||e.currentTarget.disabled)return;
+  e.currentTarget.disabled=true; busy=true;
+  try{closeModal(); await onConfirm();}
+  finally{busy=false}
+ });
+}
+
 // ===== Onboarding =====
 function emptyDraft(){return [{letter:"A",day:"",focus:"",exercises:[]}]}
 function draftCount(){return draftWorkouts.reduce((n,w)=>n+w.exercises.length,0)}
@@ -823,9 +1066,11 @@ function onboardingHTML(){
  }else if(onboardingStep==="manual"||onboardingStep==="review"){
   body=reviewHTML(onboardingStep==="manual");
  }
- return `<section class="view onboarding">
-  <div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu dashboard nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>
-  ${body}</section>`;
+ const hero=replacingWorkout
+  ?`<div class="hero onboard-hero"><div class="kicker">Novo treino</div><h1>Adicionar novo treino</h1><p>Importe ou monte o próximo treino. Antes de substituir, você confirma: o atual fica no Histórico de treinos deste aparelho e nenhuma carga registrada é apagada.</p>
+    <button class="ghost" id="cancelNewWorkout" type="button">‹ Voltar ao treino atual</button></div>`
+  :`<div class="hero onboard-hero"><div class="kicker">Bem-vindo ao TGA Fit</div><h1>Monte seu treino${firstName?", "+esc(firstName):""}</h1><p>Seu dashboard nasce zerado, do seu jeito. Escolha um caminho e revise tudo antes de salvar.</p></div>`;
+ return `<section class="view onboarding">${hero}${body}</section>`;
 }
 function reviewHTML(manual=false){
  if(!draftWorkouts.length)draftWorkouts=emptyDraft();
@@ -849,7 +1094,7 @@ function reviewHTML(manual=false){
  </section>`).join("")}
  ${draftWorkouts.length<6?`<button class="ghost" id="addWorkout" type="button">+ Adicionar treino</button>`:""}
  ${manual?libraryHTML():""}
- <button class="primary wide save-draft" id="saveDraft" type="button" ${draftCount()?"":"disabled"}>Salvar meu treino</button></div>`;
+ <button class="primary wide save-draft" id="saveDraft" type="button" ${draftCount()?"":"disabled"}>${replacingWorkout?"Revisar e substituir treino atual":"Salvar meu treino"}</button></div>`;
 }
 function libraryHTML(){
  const groups=Object.keys(LIBRARY);
@@ -867,7 +1112,7 @@ function syncDraftFromInputs(){
 }
 function setDraftFromParsed(parsed,source){
  draftWorkouts=parsed.workouts; draftSource=source; onboardingStep="review"; onboardingMessage="";
- manualLetter=draftWorkouts[0]?.letter||"A"; render();
+ manualLetter=draftWorkouts[0]?.letter||"A"; persistDraft(); render();
 }
 async function saveDraft(){ if(busy)return; busy=true; try{await saveDraftInner()}finally{busy=false} }
 async function saveDraftInner(){
@@ -876,17 +1121,35 @@ async function saveDraftInner(){
  if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
+ const newMeta={}; draftWorkouts.forEach(w=>newMeta[w.letter]={day:w.day||"",focus:w.focus||""});
+ if(replacingWorkout&&exercises.length){
+  const oldCount=exercises.length, oldLetters=[...new Set(exercises.map(e=>e.workout))].length;
+  busy=false; // libera para o clique de confirmação
+  confirmWorkoutSwap({
+   title:"Substituir o treino atual?",
+   text:"O novo treino ("+rows.length+" exercícios em "+draftWorkouts.length+" treino(s)) vira o atual. "+
+        "O treino de hoje ("+oldCount+" exercícios em "+oldLetters+" treino(s)) fica guardado no Histórico de treinos deste aparelho, "+
+        "ligado à sua conta, e nenhuma carga registrada é apagada.",
+   confirmLabel:"Confirmar substituição",
+   onConfirm:async()=>{
+    const ok=await replaceCurrentExercises(rows,newMeta,"substituído");
+    if(ok)finishWorkoutSwap("✓ Novo treino ativo. O anterior ficou no histórico deste aparelho e suas cargas foram mantidas.");
+   }});
+  return;
+ }
  if(sb&&user){
   const {data,error}=await sb.from("exercises").insert(rows.map(e=>({user_id:user.id,workout:e.workout,position:e.position,name:e.name,key:e.key,sets_reps:e.sets_reps,technique:e.technique,rest:e.rest,plan_load:e.plan_load,video_url:e.video_url,video_author:e.video_author}))).select();
   if(error){onboardingMessage="Não consegui salvar: "+esc(error.message);render();return}
-  exercises=data; logs=[];
+  exercises=data; // logs preservados
  }else if(!sb){
-  exercises=rows; logs=[]; saveLocalData();
+  exercises=rows; saveLocalData(); // logs preservados
  }else{
   onboardingMessage="Entre com Google para salvar o treino na sua conta."; onboardingStep="choose"; render(); return;
  }
- draftWorkouts.forEach(w=>workoutMeta[w.letter]={day:w.day||"",focus:w.focus||""}); saveWorkoutMeta();
- deriveWorkouts(); tab="Resumo"; onboardingStep="choose"; draftWorkouts=[]; try{localStorage.removeItem("tga-draft")}catch(e){} render();
+ workoutMeta=newMeta; saveWorkoutMeta();
+ sanitizeData(); deriveWorkouts(); setCurrentWorkoutSince(todayISO());
+ tab="Resumo"; onboardingStep="choose"; draftWorkouts=[]; replacingWorkout=false;
+ try{localStorage.removeItem("tga-draft")}catch(e){} render();
  showBanner("✓ Seu treino foi salvo. Bora treinar.",true);
 }
 let pdfJsPromise=null;
@@ -937,9 +1200,12 @@ async function onPdfChosen(file){
   pdfBusy=false; onboardingMessage="Não consegui ler esse PDF: "+esc(err.message||err); render();
  }
 }
-function persistDraft(){ try{localStorage.setItem("tga-draft",JSON.stringify({draftWorkouts,onboardingStep,manualLetter}))}catch(e){} }
+function persistDraft(){ try{localStorage.setItem("tga-draft",JSON.stringify({draftWorkouts,onboardingStep,manualLetter,replacing:replacingWorkout}))}catch(e){} }
 function restoreDraft(){ try{const d=JSON.parse(localStorage.getItem("tga-draft")||"null");
-  if(d&&Array.isArray(d.draftWorkouts)&&d.draftWorkouts.length){draftWorkouts=d.draftWorkouts;onboardingStep=d.onboardingStep||"manual";manualLetter=d.manualLetter||"A";return true}}catch(e){} return false }
+  if(d&&Array.isArray(d.draftWorkouts)&&d.draftWorkouts.length){
+   if(exercises.length&&!d.replacing)return false; // rascunho antigo não sequestra quem já tem treino
+   draftWorkouts=d.draftWorkouts;onboardingStep=d.onboardingStep||"manual";manualLetter=d.manualLetter||"A";
+   replacingWorkout=!!d.replacing&&exercises.length>0;return true}}catch(e){} return false }
 function bindOnboarding(){
  document.querySelectorAll("[data-onboard]").forEach(b=>b.addEventListener("click",()=>{
   syncDraftFromInputs(); onboardingStep=b.dataset.onboard; onboardingMessage=""; persistDraft();
@@ -975,6 +1241,7 @@ function bindOnboarding(){
   render();
  }));
  $("#saveDraft")?.addEventListener("click",saveDraft);
+ $("#cancelNewWorkout")?.addEventListener("click",cancelNewWorkout);
 }
 
 // ===== Easter eggs de nome (sem dicas na interface) =====
@@ -1350,6 +1617,19 @@ function renderResumo(){
   const nxList=exercises.filter(e=>e.workout===nx.letter).sort((a,b)=>(a.position||0)-(b.position||0));
   const vol=weeklyVolume(todayISO()), volPrev=weeklyVolume(addDays(todayISO(),-7));
   const volDelta=volPrev>0?Math.round((vol-volPrev)/volPrev*100):null;
+  const lastSessions=sessionAdherences("2000-01-01",todayISO());
+  const lastDate=lastSessions.length?lastSessions[lastSessions.length-1].date:null;
+  const lastAdh=lastDate?lastSessions.filter(a=>a.date===lastDate):[];
+  const lastAdhTxt=lastAdh.length
+    ?lastAdh.map(a=>"Treino "+a.letter+(a.focus?" ("+a.focus+")":"")+": "+(a.pct===null?"sem prescrição":a.pct+"% da planilha")).join(" · ")
+    :"Nenhum treino registrado ainda.";
+  const recentWeeks=weeklyTrainingCounts(addDays(todayISO(),-34),todayISO());
+  const recentTrend=consistencyTrend(recentWeeks);
+  const completeCounts=recentWeeks.filter(w=>!w.partial).map(w=>w.sessions);
+  const notice=twoMonthNotice();
+  const consistencyTxt="Esta semana: "+sessionsInWeek(todayISO())+" treino(s)"+
+    (completeCounts.length?" · semanas completas recentes: "+completeCounts.join(" · ")+" treino(s)/semana":"")+
+    " · tendência: "+recentTrend.label;
   const volNote=vol===0?"Nenhuma carga registrada nesta semana ainda."
     : volDelta===null?"Primeira semana com volume registrado. Bora empilhar."
     : volDelta>0?`▲ ${volDelta}% vs. semana passada (${fmtVolume(volPrev)})`
@@ -1374,6 +1654,12 @@ function renderResumo(){
         </div>
       </div>
     </div>
+    ${notice?`<div class="card notice-card" role="note">
+      <h2>Hora de revisar o treino?</h2>
+      <p class="small">Você está há 2 meses com o mesmo treino (desde ${esc(fmtDate(notice.since))}). Educadores físicos costumam recomendar revisar ou trocar o treino periodicamente. Procure um profissional para montar o próximo.</p>
+      <div class="row"><button class="primary" id="noticeNewWorkout" type="button">Adicionar novo treino</button>
+      <button class="ghost" id="noticeDismiss" type="button">Dispensar</button></div>
+    </div>`:""}
     ${miniCalendarHTML()}
     <div class="card volume-card">
       <div class="volume-head"><h2>Volume semanal</h2><span class="small muted">seg–dom · soma das cargas</span></div>
@@ -1384,8 +1670,12 @@ function renderResumo(){
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
         <div class="metric"><b data-count="${weekStreak()}">0</b><span>semanas de ofensiva</span></div>
       </div>
+      <div class="consistency-lines">
+        <p class="small"><b>Último treino${lastDate?" ("+esc(weekdayName(lastDate).toLowerCase())+", "+esc(fmtShort(lastDate))+")":""}:</b> ${esc(lastAdhTxt)}</p>
+        <p class="small muted">${esc(consistencyTxt)}</p>
+      </div>
       <button class="primary wide export-progress-btn" id="exportProgress" type="button">Exportar progresso (PDF)</button>
-      <p class="small muted export-progress-hint">Informativo simples para o seu personal: volume, frequência, progressão e só os pontos de atenção.</p>
+      <p class="small muted export-progress-hint">Informativo simples para o seu personal: consistência, aderência à planilha, volume, progressão e só os pontos de atenção.</p>
     </div>
   </section>`;
 }
@@ -1417,6 +1707,9 @@ function renderCalendario(){
 function render(){
   const needsOnboarding=!exercises.length;
   renderDrawer();
+  if(replacingWorkout&&exercises.length){
+    $("#app").innerHTML=onboardingHTML(); bindOnboarding(); animateIn($("#app")); return;
+  }
   if(needsOnboarding){
     if(!draftWorkouts.length) restoreDraft();
     $("#app").innerHTML=onboardingHTML(); bindOnboarding(); animateIn($("#app")); return;
@@ -1450,6 +1743,8 @@ function render(){
     goTo("Calendario");
   }));
   $("#exportProgress")?.addEventListener("click",openExportProgress);
+  $("#noticeNewWorkout")?.addEventListener("click",startNewWorkout);
+  $("#noticeDismiss")?.addEventListener("click",()=>{dismissTwoMonthNotice();render()});
   const nextToggle=$("#nextToggle");
   if(nextToggle) nextToggle.addEventListener("click",()=>{
     nextExpanded=!nextExpanded;
@@ -1551,7 +1846,9 @@ async function bindAuth(){
   btn.addEventListener("click",async()=>{
     if(btn.disabled)return; btn.disabled=true;
     try{
-      if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs"].forEach(k=>localStorage.removeItem(k))}catch(e){} await sb.auth.signOut(); location.reload(); }
+      if(user){ try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
+        accountKey("tga-workout-history"),accountKey("tga-current-workout"),accountKey("tga-2month-dismissed")]
+        .forEach(k=>localStorage.removeItem(k))}catch(e){} await sb.auth.signOut(); location.reload(); }
       else { const {error}=await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:location.origin+location.pathname}});
         if(error) showBanner("Não consegui abrir o login com Google: "+esc(error.message)); }
     }catch(e){ showBanner("Erro no login: "+esc(e.message||e)); }
@@ -1562,8 +1859,10 @@ async function bindAuth(){
     btn.textContent=user?"Sair":"Entrar com Google";
     if(user && !was){ await loadProfile(); await loadFromSupabase(); render(); }
     if(!user && was){ exercises=[];logs=[];workouts=[];profile={display_name:"Seu nome",avatar_url:""};
-      tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";closeModal();closeDrawer();
-      try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs"].forEach(k=>localStorage.removeItem(k))}catch(e){}
+      tab="Resumo";detailExercise=null;selectedDay=null;searchTerm="";draftWorkouts=[];onboardingStep="choose";replacingWorkout=false;closeModal();closeDrawer();
+      try{["tga-profile","tga-workout-meta","tga-draft","tga-demo-exercises","tga-demo-logs",
+        "tga-workout-history-"+(was&&was.id?was.id:"local"),"tga-current-workout-"+(was&&was.id?was.id:"local"),
+        "tga-2month-dismissed-"+(was&&was.id?was.id:"local")].forEach(k=>localStorage.removeItem(k))}catch(e){}
       workoutMeta={};renderProfileHead();render(); }
   });
 }
@@ -1657,7 +1956,7 @@ function progressReport(days){
     const numbered=new Set(mine.map(l=>parseInt(l.set_label,10)).filter(n=>Number.isFinite(n)&&n>0));
     const uncounted=mine.filter(l=>!(parseInt(l.set_label,10)>0)).length;
     const pres=prescribedSets(ex);
-    expectedSets+=pres; doneCapped+=pres?Math.min(numbered.size,pres):numbered.size;
+    expectedSets+=pres; doneCapped+=pres?Math.min(numbered.size,pres):0; // sem prescrição fica fora da conta
     const status=!mine.length?"pulado":(pres&&numbered.size<pres)?"parcial":"feito";
     if(status==="pulado")skippedCount++; if(status==="parcial")partialCount++;
     return {ex,logs:mine,done:numbered.size,uncounted,pres,status};
@@ -1704,7 +2003,9 @@ function progressReport(days){
  });
  loadJumps.sort((a,b)=>a.date.localeCompare(b.date)||a.name.localeCompare(b.name,"pt-BR"));
  const attention={items:attentionItems,loadJumps};
+ const weeklyCounts=weeklyTrainingCounts(start,end);
  return {days,start,end,period,dates,volume,byWorkout,byGroup,blocks,progression,dayDetails,attention,
+   weeklyCounts,trend:consistencyTrend(weeklyCounts),sessionAdherence:sessionAdherences(start,end),
    sessions:dates.length,sets:period.length,expectedSets,doneCapped,skippedCount,partialCount,
    weeksWithTraining,streak:weekStreak(),
    freqPerWeek:dates.length/(days/7),consistency:Math.round(dates.length/days*100),
@@ -1723,6 +2024,20 @@ function reportLines(r){
  add("Ofensiva atual: "+r.streak+" semana(s) seguidas com treino");
  add("Séries registradas: "+r.sets+(r.adherence!==null?"  ·  Aderência à prescrição: "+r.adherence+"% ("+r.doneCapped+" de "+r.expectedSets+" séries prescritas nos treinos feitos)":""));
  add("Exercícios pulados: "+r.skippedCount+"  ·  Exercícios parciais (menos séries que o prescrito): "+r.partialCount);
+ add("Treinos por semana (segunda a domingo):",{bold:1,space:6});
+ if(r.weeklyCounts&&r.weeklyCounts.length){
+  r.weeklyCounts.forEach(w=>add("  "+fmtShort(w.start)+" a "+fmtShort(w.end)+": "+w.sessions+" treino(s)"+(w.partial?" (semana parcial no período)":"")));
+ }else add("  Sem semanas no período.");
+ add("Tendência da frequência: "+(r.trend?r.trend.label:"-")+(r.trend&&r.trend.detail?" ("+r.trend.detail+")":""));
+ add("Aderência à planilha por treino (séries feitas x prescritas):",{bold:1,space:6});
+ if(r.sessionAdherence&&r.sessionAdherence.length){
+  r.sessionAdherence.forEach(a=>{
+   add("  "+weekdayName(a.date)+", "+fmtDate(a.date)+" - Treino "+a.letter+(a.focus?" ("+a.focus+")":"")+": "+
+     (a.pct===null?"sem prescrição cadastrada para calcular":a.pct+"% ("+a.done+" de "+a.expected+" séries)"+
+      (a.extraSets?" + "+a.extraSets+" série(s) extra(s)":"")+
+      (a.unprescribed?" - "+a.unprescribed+" exercício(s) sem prescrição fora da conta":"")));
+  });
+ }else add("  Nenhum treino registrado no período.");
  add("2. Volume semanal",{size:14,bold:1,color:[.07,.14,.55],space:14});
  add("Volume total no período: "+fmtKg(r.volume)+"  ·  comparativo semana a semana, sem volume por dia",{bold:1});
  const maxBlock=Math.max(1,...r.blocks.map(b=>b.volume));
@@ -1844,7 +2159,7 @@ function buildProgressPDF(r){
 function openExportProgress(){
  const periods=[[7,"1 semana"],[15,"15 dias"],[20,"20 dias"],[30,"1 mês"]];
  showModal("Exportar progresso",`
-  <p class="small muted">PDF simples para o seu personal: frequência, volume, progressão, recordes e pontos de atenção (pulado/parcial e carga discrepante). Sem detalhe dia a dia.</p>
+  <p class="small muted">PDF simples para o seu personal: treinos por semana com tendência, aderência à planilha por treino, volume, progressão, recordes e pontos de atenção. Sem detalhe dia a dia.</p>
   <label class="field-label">Período</label>
   <div class="row export-periods">${periods.map(([d,label])=>`<button class="chip ${exportDays===d?"active":""}" data-export-days="${d}" type="button" aria-pressed="${exportDays===d}">${label}</button>`).join("")}</div>
   <div id="exportPreview" class="export-preview" aria-live="polite"></div>
@@ -1859,7 +2174,7 @@ function openExportProgress(){
    b.classList.toggle("active",on); b.setAttribute("aria-pressed",String(on));
   });
   $("#exportPreview").innerHTML=r.sessions
-   ?`<b>${fmtDate(r.start)} a ${fmtDate(r.end)}</b><span>${r.sessions} treino(s) · ${r.sets} séries · volume ${fmtKg(r.volume)}</span>`
+   ?`<b>${fmtDate(r.start)} a ${fmtDate(r.end)}</b><span>${r.sessions} treino(s) · ${r.sets} séries · volume ${fmtKg(r.volume)}${r.adherence!==null?" · aderência "+r.adherence+"%":""} · tendência ${esc(r.trend?r.trend.label:"-")}</span>`
    :`<b>Nenhum treino registrado nesse período.</b><span>Registre uma série ou escolha um período maior.</span>`;
   $("#exportShare").disabled=!r.sessions; $("#exportDownload").disabled=!r.sessions;
   return r;
@@ -1940,6 +2255,7 @@ function sigOf(){return exercises.length+"|"+logs.length+"|"+(logs[logs.length-1
 async function silentRefresh(){
  if(!sb||!user||document.visibilityState!=="visible"||busy||pdfBusy)return;
  if(document.querySelector("#modal")||drawerOpen)return;
+ if(replacingWorkout)return;
  if(!exercises.length&&draftWorkouts.length)return;
  if(document.querySelector(".register-slot form"))return;
  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||""))return;
@@ -1973,5 +2289,5 @@ setInterval(silentRefresh,60000);
   }catch(err){
     showBanner("Erro ao carregar: "+esc(err.message||err));
   }
-  render(); maybeWhatsNew();
+  restoreDraft(); render(); maybeWhatsNew();
 })();
