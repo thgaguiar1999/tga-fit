@@ -317,7 +317,8 @@ function musclesForExercise(ex){
   ["Panturrilha",/panturrilha/],["Abdômen",/abdominal|prancha|core/],["Lombar",/lombar|banco romano/],
   ["Peitoral",/supino|crucifixo|voador|peck deck|chest press|flexao/],
   ["Costas",/remada|puxada|pulley|serrote|barra fixa|pulldown|pullover/],
-  ["Deltoides",/desenvolvimento|elevacao (lateral|frontal)|crucifixo invertido|face pull|ombro/],
+  ["Deltoide lateral",/elevacao lateral/],["Deltoide anterior",/elevacao frontal|desenvolvimento/],
+  ["Deltoide posterior",/crucifixo invertido|face pull|elevacao.*posterior/],["Deltoide lateral",/desenvolvimento|ombro/],
   ["Trapézio",/encolhimento|face pull/],["Bíceps",/rosca|biceps|pulley.*supinado|puxada.*supinada/],
   ["Tríceps",/triceps|mergulho|paralelas|supino.*fechado/],
   ["Quadríceps",/agachamento|leg press|hack|afundo|bulgaro|extensora|step/],
@@ -329,63 +330,80 @@ function musclesForExercise(ex){
  return found.length?[...new Set(found)]:["Corpo todo"];
 }
 function musclesForWorkout(letter){return [...new Set(exercises.filter(e=>e.workout===letter).flatMap(musclesForExercise))]}
+// ===== BodyMap: esqueleto EXATO do dashboard principal (spec 2026-12-26) =====
+// SVG 420x362, figuras 200x360: FRENTE translate(5,0), COSTAS translate(215,0).
+// Camadas: silhueta -> anatomia neutra -> secundários (.45) -> principal (1)
+// -> linhas de separação. Principal/secundário: mesma cor --done, só opacidade.
+const BM_REGIONS={
+ "peitoral":{view:"front",neutral:true,d:"M98 64 C84 59 66 63 57 75 C51 88 58 101 74 105 C87 107 96 101 98 92 Z"},
+ "deltoide-anterior":{view:"front",cap:true},
+ "deltoide-lateral":{view:"both",neutral:true,cap:true},
+ "deltoide-posterior":{view:"back",cap:true},
+ "biceps":{view:"front",neutral:true,d:"M56 95 C47 106 45 130 51 145 C57 151 65 146 66 130 C67 112 64 99 56 95 Z"},
+ "triceps":{view:"back",neutral:true,d:"M56 95 C46 107 44 131 51 146 C57 152 66 147 67 130 C68 112 65 99 56 95 Z"},
+ "antebraco":{view:"both",neutral:true,d:"M50 141 C44 154 43 172 47 185 C51 190 58 187 59 174 C60 159 57 146 50 141 Z"},
+ "abdomen":{view:"front",neutral:true,d:"M86 106 h12 v48 h-9 q-3 0 -3 -6 Z M102 106 h12 v42 q0 6 -3 6 h-9 Z M70 104 C76 118 79 136 80 150 C74 152 69 146 67 130 C66 116 67 107 70 104 Z M130 104 C124 118 121 136 120 150 C126 152 131 146 133 130 C134 116 133 107 130 104 Z"},
+ "quadriceps":{view:"front",neutral:true,d:"M70 180 C66 205 68 232 76 248 C84 254 95 250 97 232 C98 210 96 190 90 179 C82 174 73 174 70 180 Z"},
+ "adutores":{view:"front",d:"M92 184 C95 204 96 224 95 240 C92 244 89 238 88 220 C87 202 89 188 92 184 Z"},
+ "panturrilha":{view:"both",neutral:true,front:"M74 260 C71 278 72 298 78 307 C85 311 92 306 92 290 C92 274 88 262 82 259 C78 257 75 257 74 260 Z",back:"M82 257 C72 266 68 286 73 301 C78 310 90 310 95 300 C98 285 93 265 82 257 Z"},
+ "dorsais":{view:"back",neutral:true,d:"M97 76 C82 74 67 86 62 106 C59 127 67 146 80 150 C90 139 96 114 97 94 Z"},
+ "trapezio":{view:"back",neutral:true,d:"M84 52 L116 52 L136 68 L100 104 L64 68 Z"},
+ "eretores":{view:"back",d:"M90 128 h8 v41 h-5 q-3 0 -3 -5 Z M102 128 h8 v36 q0 5 -3 5 h-5 Z"},
+ "gluteo":{view:"back",neutral:true,d:"M68 163 C66 180 74 194 86 196 C95 195 99 186 98 173 C96 161 86 156 76 158 C71 159 68 160 68 163 Z"},
+ "posterior-coxa":{view:"back",neutral:true,d:"M70 194 C67 216 69 239 77 250 C85 255 95 251 97 234 C98 216 95 200 88 192 C80 188 72 188 70 194 Z"}
+};
+const BM_CAP="M67 60 C53 57 43 69 43 83 C43 95 52 101 61 98 C69 92 71 71 67 60 Z";
+const BM_ALIAS={"Peitoral":"peitoral","Deltoides":"deltoide-lateral","Deltoide anterior":"deltoide-anterior","Deltoide lateral":"deltoide-lateral","Deltoide posterior":"deltoide-posterior","Bíceps":"biceps","Tríceps":"triceps","Antebraços":"antebraco","Abdômen":"abdomen","Quadríceps":"quadriceps","Adutores":"adutores","Panturrilha":"panturrilha","Costas":"dorsais","Dorsais":"dorsais","Trapézio":"trapezio","Lombar":"eretores","Eretores":"eretores","Glúteos":"gluteo","Glúteo":"gluteo","Posteriores":"posterior-coxa","Posterior de coxa":"posterior-coxa","Abdutores":"gluteo"};
+function bmKeys(muscles){return [...new Set((muscles||[]).map(m=>BM_ALIAS[m]).filter(Boolean))]}
+function bmSilhouette(){
+ return `<ellipse class="bm-sil" cx="100" cy="25" rx="14.5" ry="17.5"/>
+ <path class="bm-sil" d="M89 40 L111 40 L116 54 L84 54 Z"/>
+ <path class="bm-sil" d="M84 52 C66 54 50 58 44 70 C38 84 40 108 44 132 C47 152 50 170 54 184 L66 188 C68 172 70 160 72 148 C70 166 68 178 67 190 C65 214 66 232 68 248 L70 318 L86 320 L90 252 C92 232 96 214 100 204 C104 214 108 232 110 252 L114 320 L130 318 L132 248 C134 232 135 214 133 190 C132 178 130 166 128 148 C130 160 132 172 134 188 L146 184 C150 170 153 152 156 132 C160 108 162 84 156 70 C150 58 134 54 116 52 Z"/>
+ <ellipse class="bm-sil" cx="79" cy="332" rx="13" ry="5.5"/>
+ <ellipse class="bm-sil" cx="121" cy="332" rx="13" ry="5.5"/>`;
+}
+function bmRegionPath(key,view,cls){
+ const r=BM_REGIONS[key]; if(!r) return "";
+ if(r.view!=="both"&&r.view!==view) return "";
+ const d=r.cap?BM_CAP:(key==="panturrilha"?(view==="front"?r.front:r.back):r.d);
+ // espelha p/ lado direito (sistema 200 de largura); trapézio/abdômen/eretores já são bilaterais
+ const bilateral=(key==="trapezio"||key==="abdomen"||key==="eretores");
+ return `<path class="${cls}" d="${d}"/>`+(bilateral?"":`<path class="${cls}" transform="translate(200,0) scale(-1,1)" d="${d}"/>`);
+}
+function bmFigure(view,primary,secondary){
+ const neutral=Object.keys(BM_REGIONS).filter(k=>BM_REGIONS[k].neutral);
+ const layer=(keys,cls)=>keys.map(k=>bmRegionPath(k,view,cls)).join("");
+ const sep=view==="front"
+  ?`<path class="bm-sep" d="M100 64 L100 100 M87 118 L113 118 M87 132 L113 132 M70 252 Q82 258 94 252 M106 252 Q118 258 130 252"/>`
+  :`<path class="bm-sep" d="M100 56 L100 160 M68 190 Q84 198 98 190 M102 190 Q116 198 132 190"/>`;
+ return `<g transform="translate(${view==="front"?5:215},0)">${bmSilhouette()}
+ <g class="bm-group">${layer(neutral,"bm-neutral")}</g>
+ <g class="bm-group">${layer(secondary,"bm-secondary")}</g>
+ <g class="bm-group">${layer(primary,"bm-primary")}</g>
+ ${sep}</g>`;
+}
 function bodyMapSVG(muscles,compact=false,allPrimary=false){
- const primary=new Set(allPrimary?muscles:muscles.slice(0,1));
- const secondary=new Set(allPrimary?[]:muscles.slice(1));
- const all=muscles.includes("Corpo todo");
- const cls=m=>{
-   if(all||primary.has(m))return "bm-m bm-primary";
-   if(secondary.has(m))return "bm-m bm-secondary";
-   if(m==="Oblíquos"&&(primary.has("Abdômen")||secondary.has("Abdômen")))return primary.has("Abdômen")?"bm-m bm-secondary":"bm-m bm-secondary";
-   if(m==="Antebraços"&&[...primary,...secondary].some(x=>x==="Bíceps"||x==="Tríceps"))return "bm-m bm-secondary";
-   if(m==="Costas"&&primary.has("Trapézio"))return "bm-m bm-secondary";
-   return "bm-m";
- };
- const P=(m,d)=>`<path class="${cls(m)}" d="${d}"/>`;
- const E=(m,cx,cy,rx,ry)=>`<ellipse class="${cls(m)}" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
- // Figura local: centro x=50, altura 0-348. Frente e costas simétricas.
- const head=`
-  <ellipse class="bm-skin" cx="50" cy="24" rx="13.5" ry="17"/>
-  <path class="bm-skin" d="M43 38 h14 l2.5 12 q-9.5 4 -19 0 Z"/>`;
- const armsFront=`
-  ${P("Deltoides","M31 54 Q15 56 12.5 72 Q11 84 19 87 Q28 89 31.5 78 Q34 64 31 54 Z M69 54 Q85 56 87.5 72 Q89 84 81 87 Q72 89 68.5 78 Q66 64 69 54 Z")}
-  ${P("Bíceps","M17 88 Q13 104 15.5 118 Q17 128 23 127 Q28 126 28.5 112 Q29 97 26 88 Q21 84 17 88 Z M83 88 Q87 104 84.5 118 Q83 128 77 127 Q72 126 71.5 112 Q71 97 74 88 Q79 84 83 88 Z")}
-  ${P("Antebraços","M16 129 Q13 148 14.5 164 Q15.5 172 20 171 Q24.5 170 25 158 Q25.5 142 24 130 Q20 126 16 129 Z M84 129 Q87 148 85.5 164 Q84.5 172 80 171 Q75.5 170 75 158 Q74.5 142 76 130 Q80 126 84 129 Z")}
-  <path class="bm-skin" d="M14.5 172 q-2 10 2 15 q5 3 7.5-3 q1.5-7 0-12 Z M85.5 172 q2 10 -2 15 q-5 3 -7.5-3 q-1.5-7 0-12 Z"/>`;
- const armsBack=`
-  ${P("Deltoides","M31 54 Q15 56 12.5 72 Q11 84 19 87 Q28 89 31.5 78 Q34 64 31 54 Z M69 54 Q85 56 87.5 72 Q89 84 81 87 Q72 89 68.5 78 Q66 64 69 54 Z")}
-  ${P("Tríceps","M16.5 88 Q12.5 105 15 119 Q16.5 129 22.5 128 Q28 127 28.5 111 Q29 96 25.5 87 Q20.5 83 16.5 88 Z M83.5 88 Q87.5 105 85 119 Q83.5 129 77.5 128 Q72 127 71.5 111 Q71 96 74.5 87 Q79.5 83 83.5 88 Z")}
-  ${P("Antebraços","M16 130 Q13 148 14.5 164 Q15.5 172 20 171 Q24.5 170 25 158 Q25.5 142 24 131 Q20 127 16 130 Z M84 130 Q87 148 85.5 164 Q84.5 172 80 171 Q75.5 170 75 158 Q74.5 142 76 131 Q80 127 84 130 Z")}
-  <path class="bm-skin" d="M14.5 172 q-2 10 2 15 q5 3 7.5-3 q1.5-7 0-12 Z M85.5 172 q2 10 -2 15 q-5 3 -7.5-3 q-1.5-7 0-12 Z"/>`;
- const legsFront=`
-  ${P("Quadríceps","M32 176 Q28 205 31 232 Q33 250 41 251 Q48.5 250 49 228 Q49.5 198 47 178 Q39 171 32 176 Z M68 176 Q72 205 69 232 Q67 250 59 251 Q51.5 250 51 228 Q50.5 198 53 178 Q61 171 68 176 Z")}
-  ${P("Adutores","M47.5 184 Q49.5 205 48.8 226 Q47 232 45 226 Q43.5 205 44.5 186 Z M52.5 184 Q50.5 205 51.2 226 Q53 232 55 226 Q56.5 205 55.5 186 Z")}
-  ${P("Panturrilha","M33 256 Q30 282 33.5 306 Q35.5 320 41 319 Q46.5 318 46 296 Q45.5 272 43 257 Q37.5 251 33 256 Z M67 256 Q70 282 66.5 306 Q64.5 320 59 319 Q53.5 318 54 296 Q54.5 272 57 257 Q62.5 251 67 256 Z")}
-  <path class="bm-skin" d="M34 322 h13 q4 0 4 5 q0 4 -6 4 h-13 q-3 0 -2.5-4 q.5-5 4.5-5 Z M66 322 h-13 q-4 0 -4 5 q0 4 6 4 h13 q3 0 2.5-4 q-.5-5 -4.5-5 Z"/>`;
- const legsBack=`
-  ${P("Glúteos","M30 168 Q29 188 37 196 Q46 201 49.5 191 Q50.5 176 46 167 Q36 161 30 168 Z M70 168 Q71 188 63 196 Q54 201 50.5 191 Q49.5 176 54 167 Q64 161 70 168 Z")}
-  ${P("Posteriores","M32 200 Q29 226 32 244 Q34 254 41 253 Q48 252 48.5 230 Q49 212 47 199 Q39 194 32 200 Z M68 200 Q71 226 68 244 Q66 254 59 253 Q52 252 51.5 230 Q51 212 53 199 Q61 194 68 200 Z")}
-  ${P("Panturrilha","M32.5 259 Q28.5 282 32 304 Q34 319 40 318.5 Q45.5 318 45.5 298 Q45.5 276 42.5 260 Q36.5 253 32.5 259 Z M67.5 259 Q71.5 282 68 304 Q66 319 60 318.5 Q54.5 318 54.5 298 Q54.5 276 57.5 260 Q63.5 253 67.5 259 Z")}
-  <path class="bm-skin" d="M34 322 h13 q4 0 4 5 q0 4 -6 4 h-13 q-3 0 -2.5-4 q.5-5 4.5-5 Z M66 322 h-13 q-4 0 -4 5 q0 4 6 4 h13 q3 0 2.5-4 q-.5-5 -4.5-5 Z"/>`;
- const front=`<g transform="translate(8,4)">${head}${armsFront}
-  ${P("Trapézio","M40 47 Q50 42 60 47 L66 56 Q50 50 34 56 Z")}
-  ${P("Peitoral","M31 58 Q40 52 49 57 L49 82 Q39 86 32.5 78 Q29.5 66 31 58 Z M69 58 Q60 52 51 57 L51 82 Q61 86 67.5 78 Q70.5 66 69 58 Z")}
-  ${P("Oblíquos","M32 88 Q35 112 37.5 140 Q38.5 150 42 148 Q44 124 42.5 96 Q37 85 32 88 Z M68 88 Q65 112 62.5 140 Q61.5 150 58 148 Q56 124 57.5 96 Q63 85 68 88 Z")}
-  ${[0,1,2].map(r=>[0,1].map(c=>`<rect class="${cls("Abdômen")}" x="${c?51:40.5}" y="${92+r*19}" width="8.5" height="15.5" rx="4"/>`).join("")).join("")}
-  <path class="bm-skin" d="M36 152 Q50 146 64 152 L68 176 Q50 184 32 176 Z"/>
-  ${legsFront}</g>`;
- const back=`<g transform="translate(124,4)">${head}${armsBack}
-  ${P("Trapézio","M38 46 Q50 41 62 46 L72 62 Q60 78 50 92 Q40 78 28 62 Z")}
-  ${P("Costas","M30 66 Q38 76 44 92 Q42 122 36 146 Q31 138 29.5 112 Q28.5 84 30 66 Z M70 66 Q62 76 56 92 Q58 122 64 146 Q69 138 70.5 112 Q71.5 84 70 66 Z")}
-  ${P("Lombar","M40 128 Q50 124 60 128 L62 156 Q50 162 38 156 Z")}
-  <path class="bm-skin" d="M36 156 Q50 150 64 156 L68 172 Q50 178 32 172 Z"/>
-  ${legsBack}</g>`;
- const label=muscles.join(", ");
+ const keys=bmKeys(muscles);
+ if(!keys.length) return "";
+ const primary=allPrimary?keys:keys.slice(0,1);
+ const secondary=allPrimary?[]:keys.slice(1);
+ const label=(muscles||[]).filter(m=>BM_ALIAS[m]).join(", ");
  return `<div class="body-map ${compact?"compact":""}" role="img" aria-label="Mapa corporal, frente e costas. Músculos trabalhados: ${esc(label)}">
- <svg viewBox="0 0 232 356" aria-hidden="true">${front}${back}
- <text class="bm-label" x="58" y="350" text-anchor="middle">FRENTE</text>
- <text class="bm-label" x="174" y="350" text-anchor="middle">COSTAS</text></svg>
- <div class="muscle-chips">${muscles.map(m=>`<span>${esc(m)}</span>`).join("")}</div></div>`;
+ <svg viewBox="0 0 420 362" aria-hidden="true">${bmFigure("front",primary,secondary)}${bmFigure("back",primary,secondary)}
+ <text class="bm-label" x="105" y="356" text-anchor="middle">FRENTE</text>
+ <text class="bm-label" x="315" y="356" text-anchor="middle">COSTAS</text></svg>
+ ${compact?`<div class="muscle-chips">${(muscles||[]).filter(m=>BM_ALIAS[m]).map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}</div>`;
+}
+function bodyMapCardHTML(muscles){
+ const known=(muscles||[]).filter(m=>BM_ALIAS[m]);
+ if(!known.length) return "";
+ const primary=known[0], secondary=known.slice(1);
+ return `<div class="card bodymap-card">${bodyMapSVG(known)}
+  <p class="bm-kicker">Músculo principal</p>
+  <p class="bm-primary-name">${esc(primary)}</p>
+  <p class="bm-legend"><span class="bm-swatch solid"></span> principal <span class="bm-swatch faded"></span> secundário (40%)</p>
+  ${secondary.length?`<p class="bm-kicker">Também trabalha</p><div class="bm-chips">${secondary.map(m=>`<span>${esc(m)}</span>`).join("")}</div>`:""}
+ </div>`;
 }
 const TECHNIQUES={
  "drop":"Drop set: ao chegar perto da falha, reduza a carga e continue sem descanso longo.",
@@ -748,16 +766,7 @@ function exerciseDetailHTML(ex){
       <h1 class="detail-title">${esc(ex.name)}</h1>
       <p>${esc(ex.sets_reps||"")}${ex.rest?" · descanso "+esc(ex.rest):""}</p>
     </div>
-    <div class="card"><h2>O que ele trabalha</h2>
-      ${bodyMapSVG(muscles)}
-      <div class="muscle-roles"><p><b>Principal:</b> ${esc(primary)}</p>${secondary.length?`<p><b>Também trabalha:</b> ${esc(secondary.join(", "))}</p>`:""}</div>
-    </div>
-    <div class="card"><h2>Execução</h2>
-      ${ex.video_url?`<div class="row video-row"><a class="video big" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button></div>
-      <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
-      ${partVideosHTML(ex)}
-    </div>
-    <div class="card"><h2>Como fazer</h2>
+        <div class="card"><h2>Como fazer</h2>
       <div class="meta detail-meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?"<br>Descanso: "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
       ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span>♛ Recorde</span><b>${pr} kg</b></button>`:""}
       <div class="row">
@@ -765,6 +774,12 @@ function exerciseDetailHTML(ex){
         ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
       </div>
       <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
+    </div>
+    ${bodyMapCardHTML(muscles)}
+    <div class="card"><h2>Execução</h2>
+      ${ex.video_url?`<div class="row video-row"><a class="video big" href="${esc(ex.video_url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||"")}</a><button class="ghost" data-copy-video="${esc(ex.video_url)}" type="button">Copiar link</button></div>
+      <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
+      ${partVideosHTML(ex)}
     </div>
     <div class="card"><h2>Progressão</h2>${chartSVG(ex)}
       ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
