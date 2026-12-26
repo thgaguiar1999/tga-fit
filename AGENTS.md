@@ -40,3 +40,22 @@ quando acontecer, com plano de pagar.
 
 README explica como roda, como publica e como testa. Projeto sem isso
 é mau projeto — inclusive para o próximo agente que chegar.
+
+## Invariantes duras (nunca quebrar)
+- Login Google e pareamento da tela principal funcionando.
+- RLS: pessoa só enxerga o próprio treino; chave pessoal só hash,
+  revogável, rate limit; segredo nunca no cliente/chat/Git.
+- Seed/SQL pessoal nunca publicado; conta nova nasce zerada.
+- Versão exibida congelada v3.0; visual grafite/cobalto aprovado.
+- Registro nunca apaga carga/histórico sem ordem explícita.
+
+## Pedir ao agente em 4 blocos
+Objetivo, forma geral, o que NÃO fazer e como validar. Restrição
+não dita vira bug: o modelo não adivinha contexto.
+"Pronto" = suíte verde + torture/QA por último + Thiago no iPhone.
+
+## Segurança perecível
+Scanner/agente ofensivo nunca em produção: só staging com dado
+sintético, sem PII/chave real. Checagem limpa elimina o óbvio,
+não substitui revisão. Migração de banco: expand-contract —
+adiciona o novo antes de remover o antigo, nunca no mesmo passo.
