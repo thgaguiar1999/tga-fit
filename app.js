@@ -77,7 +77,8 @@ function renderProfileHead(){
   $("#nameBtn").addEventListener("click",async()=>{
     const name=prompt("Como você quer aparecer no dashboard?",profile.display_name||"");
     if(name===null) return;
-    profile.display_name=name.trim()||profile.display_name;
+    if(isBlockedName(name)){showBanner("Esse nome não pode ser usado aqui.");return}
+    profile.display_name=name.trim()||"Seu nome";
     await saveProfile(); checkNameEasterEgg(profile.display_name);
   });
 }
@@ -380,6 +381,7 @@ function setDraftFromParsed(parsed,source){
 async function saveDraft(){
  syncDraftFromInputs();
  draftWorkouts=draftWorkouts.map(w=>({...w,exercises:w.exercises.filter(e=>e.name.trim()).map((e,i)=>({...e,workout:w.letter,position:i+1,key:window.TGAWorkoutParser.slug(e.name),plan_load:e.plan_load||"",video_url:e.video_url||"",video_author:e.video_author||""}))})).filter(w=>w.exercises.length);
+ if(draftWorkouts.some(w=>isBlockedName(w.focus)||w.exercises.some(e=>isBlockedName(e.name)))){onboardingMessage="Remova nomes ofensivos do treino para salvar.";render();return}
  if(!draftCount()){onboardingMessage="Adicione pelo menos um exercício.";render();return}
  const rows=draftWorkouts.flatMap(w=>w.exercises);
  if(sb&&user){
@@ -586,7 +588,7 @@ function calendarHTML(){
     if(dayLogs.length){
       const byEx={}; dayLogs.forEach(l=>{(byEx[l.exercise_name]=byEx[l.exercise_name]||[]).push(l);});
       detail=`<details open><summary>${fmtDate(selectedDay)} · Treino ${esc(dayLogs[0].workout)} · ${Object.keys(byEx).length} exercícios</summary>${
-        Object.entries(byEx).map(([name,sets])=>`<div class="logline"><span>${esc(name)}</span><span class="nowrap">${sets.map(s=>esc(s.load_kg)+" kg").join(" · ")}</span></div>`).join("")
+        Object.entries(byEx).map(([name,sets])=>`<div class="logline"><span>${esc(name)}</span><span class="nowrap">${sets.map(s=>esc(s.set_label||"")+" "+esc(s.load_kg)+" kg"+(s.reps?" × "+esc(s.reps):"")).join(" · ")}</span></div>`).join("")
       }</details>`;
     }else{
       detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança e sem quebrar a ofensiva.":"nenhum treino registrado."}</p>`;
@@ -608,16 +610,23 @@ function exerciseCard(ex,i){
       <button class="ghost" data-register="${esc(ex.name)}" type="button">Registrar série</button>
       ${lastLoadFor(ex)?`<button class="ghost" data-repeat="${esc(ex.name)}" type="button">Repetir ${esc(lastLoadFor(ex))} kg</button>`:""}
     </div>
+    ${partVideosHTML(ex)}
     ${ex.video_url?`<p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:""}
     <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
     ${chartSVG(ex)}
     ${hist.length?`<details><summary>Histórico (${hist.length} ${hist.length===1?"sessão":"sessões"})</summary>${
-      hist.map(h=>`<div class="logline"><span class="nowrap">${fmtShort(h.date)}</span><span>${h.sets.map(s=>esc(s.load_kg)+" kg"+(s.reps?" × "+esc(s.reps):"")).join(" · ")}</span></div>`).join("")
+      hist.map(h=>`<div class="logline"><span class="nowrap">${fmtShort(h.date)}</span><span>${h.sets.map(s=>esc(s.load_kg)+" kg"+(s.reps?" × "+esc(s.reps):"")).join(" · ")}</span><button class="icon-btn" data-delete-day="${esc(ex.name)}|${h.date}" type="button" title="Apagar registros deste dia" aria-label="Apagar registros deste dia">×</button></div>`).join("")
     }</details>`:`<p class="small muted">Sem registro ainda.</p>`}
   </article>`;
 }
 function bindExerciseActions(scope){
  bindTechniques(scope);
+ scope.querySelectorAll("[data-delete-day]").forEach(btn=>btn.addEventListener("click",async()=>{
+  const [name,date]=btn.dataset.deleteDay.split("|");
+  if(!confirm("Apagar os registros de "+name+" em "+fmtDate(date)+"?"))return;
+  if(sb&&user){const {error}=await sb.from("logs").delete().eq("user_id",user.id).eq("exercise_name",name).eq("date",date);if(error){showBanner("Erro ao apagar: "+esc(error.message));return}}
+  logs=logs.filter(l=>!(l.exercise_name===name&&l.date===date)); if(!sb)saveLocalData(); render(); showBanner("Registros apagados.",true);
+ }));
  scope.querySelectorAll("[data-copy-video]").forEach(btn=>btn.addEventListener("click",async()=>{
   try{await navigator.clipboard.writeText(btn.dataset.copyVideo);showBanner("✓ Link de execução copiado.",true)}
   catch(e){showBanner("Copie o link: "+esc(btn.dataset.copyVideo))}
@@ -695,7 +704,7 @@ function renderResumo(){
       <p class="small muted">${esc(streakPhrase())}</p></div>
     ${calendarHTML()}
     <div class="card"><h2>Buscar exercício</h2>
-      <input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}">
+      <div class="search-row"><input id="search" class="search" type="search" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
       <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
     </div>
   </section>`;
@@ -718,6 +727,7 @@ function renderRecordes(){
   const rows=exercises.map(ex=>({ex,pr:prOf(ex)})).filter(r=>r.pr).sort((a,b)=>b.pr-a.pr);
   return `<section class="view">
     <div class="hero"><div class="kicker">Recordes</div><h1 data-count="${rows.length}">0</h1><p>exercícios com recorde registrado</p></div>
+    ${monthlyRankingHTML()}
     <div class="card">${rows.map((r,i)=>`<div class="pr" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${r.pr} kg</b></div>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
   </section>`;
 }
@@ -740,6 +750,7 @@ function render(){
   if(prev) prev.addEventListener("click",()=>{calCursor.m--; if(calCursor.m<0){calCursor.m=11;calCursor.y--;} render();});
   if(next) next.addEventListener("click",()=>{calCursor.m++; if(calCursor.m>11){calCursor.m=0;calCursor.y++;} render();});
   document.querySelectorAll("[data-day]").forEach(b=>b.addEventListener("click",()=>{selectedDay=b.dataset.day;render();}));
+  $("#searchClear")?.addEventListener("click",()=>{searchTerm="";render();$("#search")?.focus()});
   const search=$("#search");
   if(search) search.addEventListener("input",()=>{
     searchTerm=search.value;
@@ -822,6 +833,63 @@ async function bindAuth(){
   });
 }
 
+
+// ===== Auditoria 2026-12-26: features combinadas que faltavam =====
+const PART_VIDEOS={
+ "remada baixa pegada aberta + remada curvada com halteres":[{label:"2ª parte · remada curvada halteres",url:"https://www.instagram.com/reel/DXHXYtxRDdu/",author:"@nagatapersonal"}],
+ "crucifixo inclinado halteres + supino inclinado halteres + chest press":[{label:"2ª parte · supino inclinado halteres",url:"https://www.instagram.com/reel/DfMyvrNM3o9/",author:"@thiagovarella_"},{label:"3ª parte · chest press",url:"https://www.instagram.com/reel/DMDZty7xOTV/",author:"@yumon_eaton"}],
+ "adutor + abdutor":[{label:"2ª parte · abdutor",url:"https://www.instagram.com/reel/Db8NOi7uvTK/",author:"@taymilamiranda"}]
+};
+function partVideosHTML(ex){
+ const parts=PART_VIDEOS[normalizeName(ex.name)]||[];
+ if(!parts.length)return "";
+ return `<div class="row">${parts.map(v=>`<a class="video" href="${v.url}" target="_blank" rel="noopener">${esc(v.label)} · ${esc(v.author)}</a><button class="ghost" data-copy-video="${v.url}" type="button">Copiar link</button>`).join("")}</div>`;
+}
+const BLOCKED_WORDS=["porra","caralho","puta","merda","foda","buceta","piroca","viado","bicha","macaco","crioulo","retardado","aleijado"];
+function isBlockedName(v){const n=" "+normalizeName(v)+" ";return BLOCKED_WORDS.some(w=>n.includes(w))}
+function monthlyRankingHTML(){
+ const now=new Date(), ym=now.getFullYear()+"-"+String(now.getMonth()+1).padStart(2,"0");
+ const mine=logs.filter(l=>String(l.date).startsWith(ym));
+ const sessions=new Set(mine.map(l=>l.date)).size;
+ const exs=new Set(mine.map(l=>l.date+"|"+l.exercise_name)).size;
+ const month=now.toLocaleDateString("pt-BR",{month:"long"});
+ return `<div class="card"><h2 style="text-transform:capitalize">${esc(month)} em números</h2><div class="metrics"><div class="metric"><b>${sessions}</b><span>sessões no mês</span></div><div class="metric"><b>${exs}</b><span>exercícios no mês</span></div><div class="metric"><b>${weekStreak()}</b><span>semanas de ofensiva</span></div></div></div>`;
+}
+let prefs={theme:"auto",gender:""}; try{prefs={...prefs,...JSON.parse(localStorage.getItem("tga-prefs")||"{}")}}catch(e){}
+function applyTheme(){document.documentElement.dataset.theme=prefs.theme}
+function savePrefs(){try{localStorage.setItem("tga-prefs",JSON.stringify(prefs))}catch(e){} applyTheme()}
+function openSettings(){
+ showModal("Ajustes",`
+  <label class="field-label">Tema</label>
+  <div class="row">${["auto","light","dark"].map(t=>`<button class="chip ${prefs.theme===t?"active":""}" data-theme-pref="${t}" type="button">${{auto:"Automático",light:"Diurno",dark:"Noturno"}[t]}</button>`).join("")}</div>
+  <label class="field-label">Gênero (opcional)</label>
+  <div class="row">${["Feminino","Masculino","Prefiro não identificar"].map(g=>`<button class="chip ${prefs.gender===g?"active":""}" data-gender-pref="${g}" type="button">${g}</button>`).join("")}</div>
+  <label class="field-label">Seus dados</label>
+  <div class="row"><button class="ghost" id="exportData" type="button">Exportar meu treino (JSON)</button>
+  <button class="ghost" id="clearName" type="button">Apagar meu nome</button></div>
+  <p class="small muted">v3.0 · Designed by Thiago Gomes</p>`);
+ document.querySelectorAll("[data-theme-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.theme=b.dataset.themePref;savePrefs();openSettings()}));
+ document.querySelectorAll("[data-gender-pref]").forEach(b=>b.addEventListener("click",()=>{prefs.gender=prefs.gender===b.dataset.genderPref?"":b.dataset.genderPref;savePrefs();openSettings()}));
+ $("#exportData").addEventListener("click",()=>{
+  const blob=new Blob([JSON.stringify({profile:{display_name:profile.display_name},workouts,exercises,logs,exported_at:new Date().toISOString()},null,2)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="tga-fit-meu-treino.json";a.click();URL.revokeObjectURL(a.href);
+ });
+ $("#clearName").addEventListener("click",async()=>{profile.display_name="Seu nome";await saveProfile();closeModal();showBanner("Nome apagado.",true)});
+}
+function maybeWhatsNew(){
+ try{
+  if(localStorage.getItem("tga-whatsnew")!=="3.0"&&exercises.length){
+   localStorage.setItem("tga-whatsnew","3.0");
+   showModal("Novidades · v3.0","<p>Grafite + azul cobalto, transições novas, foto de perfil, mapa corporal, onboarding para montar seu treino e tudo salvo na sua conta Google.</p>");
+  }
+ }catch(e){}
+}
+applyTheme();
+document.addEventListener("visibilitychange",async()=>{
+ if(document.visibilityState==="visible"&&sb&&user){try{await loadFromSupabase();render()}catch(e){}}
+});
+setInterval(async()=>{if(sb&&user&&document.visibilityState==="visible"){try{await loadFromSupabase();render()}catch(e){}}},60000);
+
 (async function init(){
   loadLocalProfile();
   // injeta o cabeçalho de perfil no canto superior esquerdo
@@ -830,6 +898,9 @@ async function bindAuth(){
   const head=document.createElement("div"); head.id="profileHead"; head.className="profile-head";
   top.replaceChild(head,old);
   renderProfileHead();
+  const setBtn=document.createElement("button");setBtn.className="ghost";setBtn.type="button";setBtn.textContent="Ajustes";setBtn.setAttribute("aria-label","Ajustes");
+  setBtn.addEventListener("click",openSettings);
+  document.querySelector(".top-actions").prepend(setBtn);
   bindTimer();
   try{
     await bindAuth();
@@ -839,5 +910,5 @@ async function bindAuth(){
   }catch(err){
     showBanner("Erro ao carregar: "+esc(err.message||err));
   }
-  render();
+  render(); maybeWhatsNew();
 })();
