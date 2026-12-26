@@ -713,7 +713,7 @@ function bodyMapCardHTML(ex,partIndex=0){
  if(!bmSlugOf(muscles[0])) return "";
  const secondary=muscles.slice(1);
  const selector=parts.length>1?`<div class="bm-parts" role="group" aria-label="Parte do exercício composto">${parts.map((p,i)=>`<button type="button" class="bm-part ${i===idx?"active":""}" data-bm-part="${i}" aria-pressed="${i===idx}">${i+1}ª parte · ${esc(p)}</button>`).join("")}</div>`:"";
- return `<div class="card bodymap-card" id="bodymapCard">${selector}${bodyMapSVG(muscles)}
+ return `<div class="bodymap" id="bodymapCard">${selector}${bodyMapSVG(muscles)}
   <p class="bm-kicker">Músculo principal</p>
   <p class="bm-primary-name">${esc(muscles[0])}</p>
   <p class="bm-legend"><span class="bm-swatch solid"></span> principal <span class="bm-swatch faded"></span> secundário</p>
@@ -1112,8 +1112,8 @@ function exerciseDetailHTML(ex){
       <h1 class="detail-title">${esc(ex.name)}</h1>
       <p>${esc(ex.sets_reps||"")}${ex.rest?" · descanso "+esc(ex.rest):""}</p>
     </div>
-        <div class="card"><h2>Como fazer</h2>
-      <div class="meta detail-meta">${esc(ex.sets_reps||"")}${ex.technique?" · "+techniqueHTML(ex.technique):""}${ex.rest?"<br>Descanso: "+esc(ex.rest):""}${ex.plan_load?"<br>Carga do plano: "+esc(ex.plan_load):""}</div>
+    <div class="card"><h2>Registrar série</h2>
+      ${ex.plan_load?`<div class="meta detail-meta">Carga do plano: ${esc(ex.plan_load)}</div>`:""}
       ${pr?`<button class="pr pr-button" data-pr="${esc(ex.name)}" type="button"><span class="pr-label">${TROPHY} Recorde</span><b>${pr} kg</b></button>`:""}
       <div class="row">
         <button class="primary" data-register="${esc(ex.name)}" type="button">Registrar série</button>
@@ -1121,8 +1121,9 @@ function exerciseDetailHTML(ex){
       </div>
       <div class="register-slot" id="reg-${CSS.escape(ex.name)}"></div>
     </div>
-    ${bodyMapCardHTML(ex)}
     <div class="card"><h2>Execução</h2>
+      ${bodyMapCardHTML(ex)}
+      ${ex.technique?`<p class="meta detail-meta">Técnica: ${techniqueHTML(ex.technique)}</p>`:""}
       ${safeUrl(ex.video_url)||videoForExercise(ex.name)?`<div class="row video-row"><a class="video big" href="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" target="_blank" rel="noopener">Ver execução · ${esc(ex.video_author||videoForExercise(ex.name)?.author||"")}</a><button class="ghost" data-copy-video="${esc(safeUrl(ex.video_url)||videoForExercise(ex.name)?.url)}" type="button">Copiar link</button></div>
       <p class="small muted">Toque para abrir; se preferir, segure o botão ou copie o link.</p>`:`<p class="small muted">Sem vídeo de execução cadastrado para este exercício.</p>`}
       ${partVideosHTML(ex)}
