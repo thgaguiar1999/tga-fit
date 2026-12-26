@@ -394,60 +394,93 @@ const LIBRARY={
  "Panturrilha e core":["Panturrilha em pé","Panturrilha sentado","Abdominal supra","Abdominal infra","Prancha","Lombar no banco romano"]
 };
 function normalizeName(v){return String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim()}
-// ===== Mapa corporal — exatamente como o dashboard principal (print do Thiago) =====
-// Cartão grafite escuro, frente/costas lado a lado, corpo grafite com
-// linhas anatômicas sutis, principal azul VIVO pintando o músculo
-// INTEIRO dos dois lados, secundário azul fechado também cheio.
-// Formas cheias desenhadas por grupo (200x360 por figura, espelhadas);
-// nada de lasquinha. SÓ no detalhe do exercício.
-function bmMirror(d){return `<path d="${d}"/><path transform="translate(200 0) scale(-1 1)" d="${d}"/>`}
-const BM_SHAPES_FRONT={
- neck:["M90 38h20l3 18H87z"],
- trapezius:["M88 42c-8 2-16 6-22 12l10 8c4-6 8-10 12-13z"],
- deltoids:["M64 58c-12 1-20 12-21 28-1 10 3 17 10 17 8 0 12-8 13-20 1-10 1-19-2-25z"],
- chest:["M98 63c-14-4-29-2-35 7-5 8-3 21 6 27 9 6 22 6 29 1z"],
- biceps:["M45 102c-4 14-4 30 0 42 3 7 11 7 13-1 2-12 2-27-1-39-3-7-10-8-12-2z"],
- forearm:["M44 150c-3 16-3 32 1 43 3 7 10 6 11-2 2-13 2-28 0-40-3-6-10-7-12-1z"],
- abs:["M84 106h14v15H84z","M84 124h14v15H84z","M84 142h14v16H84z"],
- obliques:["M72 106c6 2 10 6 11 12l-1 34c-5 1-9-2-10-8z"],
- quadriceps:["M75 190c-3 24-2 46 2 63 3 9 14 9 16-1 3-20 3-42 1-62-6-4-14-4-19 0z"],
- adductors:["M94 192c2 18 2 36 0 52-1 6 5 7 6 0 2-17 2-35 0-52-2-3-5-3-6 0z"],
- calves:["M78 260c-2 22-1 44 3 61 2 7 10 7 12-1 2-20 2-41 0-60-5-4-11-4-15 0z"]
-};
-const BM_SHAPES_BACK={
- neck:["M90 38h20l3 18H87z"],
- trapezius:["M84 52h32l18 22-34 34-34-34z"],
- deltoids:["M64 58c-12 1-20 12-21 28-1 10 3 17 10 17 8 0 12-8 13-20 1-10 1-19-2-25z"],
- triceps:["M45 102c-4 14-4 30 0 42 3 7 11 7 13-1 2-12 2-27-1-39-3-7-10-8-12-2z"],
- forearm:["M44 150c-3 16-3 32 1 43 3 7 10 6 11-2 2-13 2-28 0-40-3-6-10-7-12-1z"],
- "upper-back":["M97 82c-14-2-26 6-29 20-3 18 6 38 20 46 6 3 10-2 10-14V92c0-6 0-9-1-10z"],
- "lower-back":["M85 138h13v38H85z"],
- gluteal:["M75 178c-4 14 0 28 11 30 8 2 13-6 12-18-1-11-16-18-23-12z"],
- hamstring:["M75 212c-3 16-2 32 2 43 3 8 14 8 16-1 3-14 3-29 1-42-6-4-14-4-19 0z"],
- adductors:["M94 214c2 13 2 26 0 38-1 5 5 6 6 0 2-13 2-26 0-38-2-3-5-3-6 0z"],
- calves:["M77 262c-4 18 0 38 8 50 8-12 11-32 7-50-5-5-11-5-15 0z"]
-};
-const BM_SILHOUETTE=`
-<ellipse cx="100" cy="24" rx="14" ry="17"/>
-<path d="M90 38h20l4 20H86z"/>
-<path d="M63 55c14-6 60-6 74 0 4 30 0 62-9 92-3 12 0 26 1 42H71c1-16 4-30 1-42-9-30-13-62-9-92z"/>
-<path d="M64 56c-13 2-21 14-22 32l-4 62c-2 22-2 38 2 48 3 7 12 7 14-1 3-16 4-34 5-52l4-52c1-16 2-29 1-37z"/>
-<path transform="translate(200 0) scale(-1 1)" d="M64 56c-13 2-21 14-22 32l-4 62c-2 22-2 38 2 48 3 7 12 7 14-1 3-16 4-34 5-52l4-52c1-16 2-29 1-37z"/>
-<path d="M72 186h26l-2 68-3 70H78l-5-70z"/>
-<path transform="translate(200 0) scale(-1 1)" d="M72 186h26l-2 68-3 70H78l-5-70z"/>
-<ellipse cx="84" cy="332" rx="11" ry="5"/>
-<ellipse cx="116" cy="332" rx="11" ry="5"/>`;
-function bmGroup(shapes,slug,cls){
- const paths=shapes[slug]; if(!paths) return "";
- const inner=paths.map(d=>slug==="trapezius"&&d.includes("34 34")||slug==="neck"
-   ? `<path d="${d}"/>` : bmMirror(d)).join("");
- return `<g class="${cls}">${inner}</g>`;
+// ===== Mapa corporal — corpo contínuo único, como o dashboard principal =====
+// UMA silhueta atlética contínua por vista (cabeça-pescoço-ombros-braços-
+// mãos-tronco-quadril-pernas-pés conectados). Os músculos são regiões
+// INTERNAS recortadas pela silhueta (clipPath): compartilham bordas com
+// os vizinhos e com o contorno do corpo — sem gaps, sem cápsulas soltas.
+// Principal azul vivo cheio dos dois lados, secundário azul fechado cheio,
+// neutro grafite com linhas anatômicas sutis. SÓ no detalhe do exercício.
+// Coordenadas: figura 200x360, metade direita definida e espelhada.
+// Proporções clássicas (referência vitruviana de proporção, sem copiar o
+// desenho): altura total 340 ≈ 7,7 cabeças (cabeça 44); ombros largos
+// (largura 116) e cintura estreita (56); cotovelo na altura do umbigo
+// (y≈150), punho no início da coxa (y≈212) e ponta dos dedos no meio da
+// coxa (y≈234); púbis no meio da altura (y≈190); joelho no meio da perna
+// (y≈262, entre quadril 190 e tornozelo 330). Braços levemente afastados
+// do tronco, com vão visível e mãos separadas da coxa, como no dashboard.
+function bmSmooth(pts){
+ const n=pts.length, mid=i=>[(pts[i][0]+pts[(i+1)%n][0])/2,(pts[i][1]+pts[(i+1)%n][1])/2];
+ let d=`M${mid(n-1)[0]} ${mid(n-1)[1]}`;
+ for(let i=0;i<n;i++){const m=mid(i);d+=` Q${pts[i][0]} ${pts[i][1]} ${m[0]} ${m[1]}`;}
+ return d+"Z";
 }
-function bmFigure(shapes,primarySlug,secondarySlugs,tx){
- const neutral=Object.keys(shapes).map(s=>bmGroup(shapes,s,"bm-neutral")).join("");
- const secondary=secondarySlugs.map(s=>bmGroup(shapes,s,"bm-secondary")).join("");
- const primary=primarySlug?bmGroup(shapes,primarySlug,"bm-primary"):"";
- return `<g transform="translate(${tx} 0)"><g class="bm-sil">${BM_SILHOUETTE}</g>${neutral}${secondary}${primary}</g>`;
+function bmMirrorPts(pts){return pts.map(([x,y])=>[200-x,y]).reverse()}
+// Contorno direito do corpo, do topo da cabeça ao centro do quadril.
+// Traçado contínuo: cabeça -> pescoço -> trapézio -> ombro -> braço ->
+// mão -> axila -> tronco -> quadril -> perna -> pé -> entrepernas.
+const BM_OUTLINE_R=[
+ [100,4],[113,6],[120,14],[121,26],[118,38],[112,46],[111,52],[114,57],[122,59],[136,62],[148,68],[156,78],[159,94],[158,116],[159,138],
+ [160,158],[161,180],[160,200],[161,212],[159,228],[153,235],[146,231],[144,216],[147,198],[146,176],[145,156],[143,134],
+ [140,116],[134,104],[133,120],[130,140],[127,156],[128,172],
+ [133,188],[135,208],[133,232],[129,254],[130,276],[126,300],
+ [121,320],[127,334],[123,342],[108,343],[103,336],[102,320],
+ [102,298],[101,276],[101,252],[100,228],[100,206],[100,192]
+];
+const BM_SILHOUETTE_D=bmSmooth([...BM_OUTLINE_R,...bmMirrorPts(BM_OUTLINE_R.slice(1,-1))]);
+// Regiões musculares internas (metade direita; espelhadas ao desenhar).
+// Estendem-se até além do contorno e são recortadas pela silhueta, então
+// encostam flush no corpo e umas nas outras, como no dashboard principal.
+// Braço angulado para fora: deltoide/bíceps/antebraço acompanham o afastamento.
+const BM_REGIONS_FRONT={
+ neck:[[100,42],[112,42],[114,60],[100,62]],
+ trapezius:[[100,52],[118,54],[140,66],[132,76],[112,66],[100,62]],
+ deltoids:[[128,62],[146,64],[158,76],[161,96],[154,112],[138,110],[130,96],[128,78]],
+ chest:[[100,68],[118,64],[133,70],[136,86],[130,100],[116,108],[100,108]],
+ biceps:[[137,108],[155,106],[158,130],[155,152],[141,152],[137,130]],
+ forearm:[[141,152],[155,152],[157,180],[156,202],[144,202],[142,176]],
+ abs:[[100,104],[112,104],[111,158],[100,160]],
+ pelvis:[[100,156],[119,162],[129,180],[128,196],[100,198]],
+ obliques:[[112,106],[127,112],[128,140],[123,162],[111,156]],
+ quadriceps:[[101,184],[118,180],[132,190],[134,216],[128,248],[118,262],[106,260],[101,230]],
+ adductors:[[100,196],[108,208],[107,244],[100,246]],
+ calves:[[102,260],[120,256],[128,276],[124,304],[114,322],[106,318],[102,292]]
+};
+const BM_REGIONS_BACK={
+ neck:[[100,42],[112,42],[114,60],[100,62]],
+ trapezius:[[100,52],[119,54],[142,72],[130,94],[100,116]],
+ deltoids:[[128,62],[146,64],[158,76],[161,96],[154,112],[138,110],[130,96],[128,78]],
+ triceps:[[137,108],[155,106],[158,130],[155,152],[141,152],[137,130]],
+ forearm:[[141,152],[155,152],[157,180],[156,202],[144,202],[142,176]],
+ "upper-back":[[100,88],[118,78],[136,88],[138,112],[128,142],[112,160],[100,164]],
+ "lower-back":[[100,146],[113,148],[113,182],[100,184]],
+ gluteal:[[100,178],[122,174],[135,188],[132,210],[110,218],[100,204]],
+ hamstring:[[102,212],[125,212],[131,238],[124,260],[106,258],[101,234]],
+ adductors:[[100,212],[108,222],[107,248],[100,248]],
+ calves:[[101,258],[120,254],[129,276],[122,306],[112,320],[104,314],[100,288]]
+};
+// Linhas anatômicas sutis dentro do corpo (gominhos, esterno, coluna).
+const BM_LINES_FRONT=["M100 68V104","M89 120H111","M89 136H111","M90 152H110","M100 108V156"];
+const BM_LINES_BACK=["M100 56V184","M100 198V212"];
+let bmClipSeq=0;
+function bmRegionPaths(regions,slug){
+ const pts=regions[slug]; if(!pts) return "";
+ const full=slug==="trapezius"||slug==="neck"
+   ? [...pts,...bmMirrorPts(pts.slice(1,-1))] : null;
+ if(full) return `<path d="${bmSmooth(full)}"/>`;
+ return `<path d="${bmSmooth(pts)}"/><path d="${bmSmooth(bmMirrorPts(pts))}"/>`;
+}
+function bmFigure(regions,lines,primarySlug,secondarySlugs,tx){
+ const clipId=`bmClip${++bmClipSeq}`;
+ const neutral=Object.keys(regions).map(s=>`<g class="bm-neutral">${bmRegionPaths(regions,s)}</g>`).join("");
+ const secondary=secondarySlugs.map(s=>`<g class="bm-secondary">${bmRegionPaths(regions,s)}</g>`).join("");
+ const primary=primarySlug?`<g class="bm-primary">${bmRegionPaths(regions,primarySlug)}</g>`:"";
+ const detail=lines.map(d=>`<path class="bm-detail" d="${d}"/>`).join("");
+ return `<g transform="translate(${tx} 0)">
+ <clipPath id="${clipId}"><path d="${BM_SILHOUETTE_D}"/></clipPath>
+ <path class="bm-sil" d="${BM_SILHOUETTE_D}"/>
+ <g clip-path="url(#${clipId})">${neutral}${secondary}${primary}${detail}</g>
+ <path class="bm-outline" d="${BM_SILHOUETTE_D}"/></g>`;
 }
 function bodyMapSVG(muscles){
  const primary=muscles[0], primarySlug=bmSlugOf(primary);
@@ -455,8 +488,8 @@ function bodyMapSVG(muscles){
  const secondarySlugs=[...new Set(muscles.slice(1).map(bmSlugOf).filter(s=>s&&s!==primarySlug))];
  return `<div class="body-map" role="img" aria-label="Mapa corporal, frente e costas. Músculo principal: ${esc(primary)}. Também trabalha: ${esc(muscles.slice(1).join(", ")||"nenhum outro")}">
  <svg viewBox="0 0 420 362" aria-hidden="true" focusable="false">
- ${bmFigure(BM_SHAPES_FRONT,primarySlug,secondarySlugs,5)}
- ${bmFigure(BM_SHAPES_BACK,primarySlug,secondarySlugs,215)}
+ ${bmFigure(BM_REGIONS_FRONT,BM_LINES_FRONT,primarySlug,secondarySlugs,5)}
+ ${bmFigure(BM_REGIONS_BACK,BM_LINES_BACK,primarySlug,secondarySlugs,215)}
  <text class="bm-label" x="105" y="356" text-anchor="middle">FRENTE</text>
  <text class="bm-label" x="315" y="356" text-anchor="middle">COSTAS</text></svg></div>`;
 }
