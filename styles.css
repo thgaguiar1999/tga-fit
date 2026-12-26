@@ -960,3 +960,5 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .file-card:active{transform:scale(.975)}
 .history-item .row .file-btn,.modal-card .row .file-btn{flex:1 1 auto}
 @media (max-width:360px){.modal-card .row .file-btn{flex:1 1 100%}}
+.drawer-claude-key{margin-top:10px;background:var(--cobalt-soft);color:var(--cobalt)}
+.drawer-claude-key .drawer-ico{background:var(--cobalt);color:#fff}
