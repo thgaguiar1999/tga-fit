@@ -624,42 +624,34 @@ button:disabled{opacity:.45;cursor:not-allowed}
   .form{grid-template-columns:1fr}
 }
 
-/* ===== Mapa corporal NOVO 2026-12-26 (paths anatômicos reais, MIT) =====
-   Só no detalhe do exercício. Grafite + cobalto, sem verde, clean.
-   Contraste medido: claro principal/neutro 4,67:1, secundário/neutro
-   2,02:1, principal/secundário 2,31:1; escuro 3,12:1, 1,76:1, 1,77:1. */
-.bodymap-card{border-radius:20px;padding:18px 14px 16px;text-align:center}
-/* Esqueleto simplificado: silhueta = neutro presente, sem filetes
-   internos; principal cobalto forte, secundário cobalto médio.
-   Contrastes medidos (WCAG): claro principal/neutro 4.90:1,
-   secundário/neutro 2.56:1, neutro/cartão 1.91:1; escuro
-   4.96:1, 2.99:1, 1.97:1. */
-.body-map{--bm-primary:#1a35b8;--bm-secondary:#466ad6;--bm-neutral:#aebdd2;--bm-outline:#6e82a0;--bm-label:#3d4c66;max-width:380px;margin:0 auto}
-@media (prefers-color-scheme:dark){.body-map{--bm-primary:#a8c0ff;--bm-secondary:#7494dd;--bm-neutral:#3d4a61;--bm-outline:#7d8dab;--bm-label:#c3cede}}
-:root[data-theme="dark"] .body-map{--bm-primary:#a8c0ff;--bm-secondary:#7494dd;--bm-neutral:#3d4a61;--bm-outline:#7d8dab;--bm-label:#c3cede}
-:root[data-theme="light"] .body-map{--bm-primary:#1a35b8;--bm-secondary:#466ad6;--bm-neutral:#aebdd2;--bm-outline:#6e82a0;--bm-label:#3d4c66}
-.body-map svg{width:100%;max-width:380px;height:auto;display:block;margin:0 auto}
-.bm-sil{fill:var(--bm-neutral);stroke:var(--bm-outline);stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
-.bm-group path{stroke:none;transition:fill 420ms var(--ease-premium,cubic-bezier(.4,0,.2,1))}
-.bm-secondary{fill:var(--bm-secondary)}
-.bm-primary{fill:var(--bm-primary)}
-.bm-label{fill:var(--bm-label);font-size:46px;font-weight:800;letter-spacing:10px}
-.bm-parts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:14px}
+/* ===== Mapa corporal — exatamente como o dashboard principal (print) =====
+   Escuro: cartão grafite, corpo grafite escuro com linhas anatômicas
+   sutis, principal azul vivo cheio, secundário azul fechado cheio.
+   Claro: equivalente fiel. Só no detalhe do exercício. */
+.bodymap-card{border-radius:16px;padding:18px 16px 16px;text-align:left}
+.body-map{--bm-primary:#2f5bff;--bm-secondary:#1a35b8;--bm-sil:#e3e8f1;--bm-neutral:#d3dbe9;--bm-line:#aeb9cf;--bm-label:#5b6472;max-width:360px;margin:0 auto}
+@media (prefers-color-scheme:dark){.body-map{--bm-primary:#2f5bff;--bm-secondary:#1e3fa8;--bm-sil:#20262f;--bm-neutral:#262e3a;--bm-line:#141922;--bm-label:#8a93a3}}
+:root[data-theme="dark"] .body-map{--bm-primary:#2f5bff;--bm-secondary:#1e3fa8;--bm-sil:#20262f;--bm-neutral:#262e3a;--bm-line:#141922;--bm-label:#8a93a3}
+:root[data-theme="light"] .body-map{--bm-primary:#2f5bff;--bm-secondary:#1a35b8;--bm-sil:#e3e8f1;--bm-neutral:#d3dbe9;--bm-line:#aeb9cf;--bm-label:#5b6472}
+.body-map svg{width:100%;max-width:360px;height:auto;display:block;margin:0 auto}
+.bm-sil{fill:var(--bm-sil)}
+.bm-neutral path{fill:var(--bm-neutral);stroke:var(--bm-line);stroke-width:1.4;stroke-linejoin:round}
+.bm-secondary path{fill:var(--bm-secondary);stroke:var(--bm-line);stroke-width:1.4;stroke-linejoin:round}
+.bm-primary path{fill:var(--bm-primary);stroke:var(--bm-line);stroke-width:1.4;stroke-linejoin:round}
+.bm-label{fill:var(--bm-label);font-size:11px;font-weight:700;letter-spacing:2.5px}
+.bm-parts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .bm-part{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:9px 13px;font-weight:800;font-size:13px;min-height:42px;max-width:100%;overflow-wrap:break-word}
 .bm-part.active{background:var(--cobalt);border-color:var(--cobalt);color:#fff}
 .bm-kicker{margin:14px 0 4px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.bm-primary-name{margin:0;font-size:19px;font-weight:800;letter-spacing:-.2px;overflow-wrap:break-word}
-.bm-legend{margin:8px 0 0;font-size:13px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap}
-.bm-swatch{display:inline-block;width:14px;height:14px;border-radius:3px;background:#1a35b8;flex:0 0 auto}
-.bm-swatch.faded{background:#466ad6;margin-left:10px}
-@media (prefers-color-scheme:dark){.bm-swatch{background:#a8c0ff}.bm-swatch.faded{background:#7494dd}}
-:root[data-theme="dark"] .bm-swatch{background:#a8c0ff}
-:root[data-theme="dark"] .bm-swatch.faded{background:#7494dd}
-:root[data-theme="light"] .bm-swatch{background:#1a35b8}
-:root[data-theme="light"] .bm-swatch.faded{background:#466ad6}
-.bm-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:6px}
+.bm-primary-name{margin:0;font-size:22px;font-weight:800;letter-spacing:-.3px;overflow-wrap:break-word}
+.bm-legend{margin:8px 0 0;font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.bm-swatch{display:inline-block;width:14px;height:14px;border-radius:3px;background:#2f5bff;flex:0 0 auto}
+.bm-swatch.faded{background:#1a35b8;margin-left:10px}
+@media (prefers-color-scheme:dark){.bm-swatch.faded{background:#1e3fa8}}
+:root[data-theme="dark"] .bm-swatch.faded{background:#1e3fa8}
+:root[data-theme="light"] .bm-swatch.faded{background:#1a35b8}
+.bm-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .bm-chips span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:700;overflow-wrap:break-word}
-@media (prefers-reduced-motion:reduce){.bm-group path{transition:none!important}}
 
 /* ============================================================
    TEXTO VERTICAL — correção 2026-12-26 (visual-qa)
