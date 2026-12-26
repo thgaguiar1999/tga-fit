@@ -8,9 +8,12 @@ Decisões do Thiago (2026-12-26): migrar só ele primeiro; login com Google;
 Vercel Hobby + Supabase Free; registro pelo chat com o mlk doido continua em
 paralelo (o dashboard do Muse segue como espelho).
 
-Sem configurar nada, o app abre em **modo demo local** com os dados do
-`seed.json` (50 exercícios e 202 registros exportados do dashboard atual) —
-dá pra julgar o visual no celular antes de criar conta em qualquer lugar.
+Conta nova nasce zerada e cai em **Monte seu treino**, com três caminhos:
+escanear PDF com texto, usar a IA preferida com prompt copiável ou montar
+manualmente pela biblioteca. Tudo passa por revisão editável antes de salvar.
+O treino pessoal do Thiago não é padrão para ninguém; a importação dele fica
+como opção discreta no onboarding. Sem Supabase configurado, o modo demo salva
+o treino montado apenas no aparelho.
 
 ## Passo a passo (você faz as contas; ninguém loga por você)
 
@@ -60,17 +63,17 @@ A chave anon é pública por desenho: quem protege os dados é o RLS do banco
    - **Site URL**: o endereço da Vercel.
    - **Redirect URLs**: adicione o mesmo endereço (e
      `http://localhost:8000` se for testar local).
-2. Abra o link da Vercel no celular → **Entrar com Google** → na primeira
-   entrada, toque em **Importar meu treino** (sobe os 50 exercícios e 202
-   registros do `seed.json` pra sua conta, só se estiver vazia).
+2. Abra o link da Vercel no celular → **Entrar com Google**. Conta vazia cai
+   no onboarding **Monte seu treino**: PDF, IA preferida ou manual, sempre com
+   revisão antes de salvar na conta da pessoa.
 3. Toque no círculo de foto no canto superior esquerdo pra trocar a foto
    (galeria) e no nome pra editar. Nome e foto vêm do Google na primeira
    entrada e ficam salvos na sua conta.
 
 ## Arquivos
-- `index.html`, `styles.css`, `app.js` — o app.
+- `index.html`, `styles.css`, `app.js`, `workout-parser.js` — o app e o parser de treino.
 - `config.js` / `config.js.example` — URL e chave pública do Supabase.
-- `seed.json` — seus 50 exercícios e 202 registros exportados do Muse.
+- `seed.json` — migração pessoal opcional do Thiago; nunca é treino padrão de conta nova.
 - `supabase/schema.sql` — tabelas + RLS (isolamento por usuário).
 
 ## Poréns do plano grátis (honesto)
