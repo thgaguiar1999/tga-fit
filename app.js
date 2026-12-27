@@ -305,7 +305,7 @@ function showSuccessPopup(detail){
   document.querySelector(".success-popup")?.remove();
   const el=document.createElement("div");
   el.className="success-popup"; el.setAttribute("role","status"); el.setAttribute("aria-live","polite");
-  el.innerHTML=`<div class="success-card"><svg class="success-check" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><path d="M20 33l8 8 16-18"/></svg><b>Registro concluído</b><span>${detail}</span></div>`;
+  el.innerHTML=`<div class="success-card"><svg class="success-check" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><path d="M20 33l8 8 16-18"/></svg><div class="success-copy"><b>Registro concluído</b><span>${detail}</span></div></div>`;
   document.body.appendChild(el);
   const close=()=>{clearTimeout(successPopupTimer);el.classList.add("leaving");setTimeout(()=>el.remove(),REDUCED?0:260)};
   el.addEventListener("click",close);
