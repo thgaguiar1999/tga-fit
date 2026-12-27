@@ -1938,6 +1938,7 @@ function renderResumo(){
     : volDelta<0?`▼ ${Math.abs(volDelta)}% vs. semana passada (${fmtVolume(volPrev)})`
     :"—";
   return `<section class="view resumo-view">
+    <div class="brand resumo-brand" aria-label="TGA Fit">TGA <span>FIT</span></div>
     <div class="card search-card"><h2>Buscar exercício</h2>
       <div class="search-row"><input id="search" class="search" type="search" maxlength="100" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}" aria-label="Buscar exercício">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
       <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
@@ -3114,10 +3115,7 @@ setInterval(silentRefresh,60000);
   document.body.appendChild(prog);
   // Toque: só o :active do CSS. O pop WAAPI global brigava com ele (2 scales).
   // injeta o cabeçalho de perfil no canto superior esquerdo
-  const top=document.querySelector(".top");
-  const old=top.firstElementChild;
-  const head=document.createElement("div"); head.id="profileHead"; head.className="profile-head";
-  top.replaceChild(head,old);
+  // perfil já está no header; marca fica no Resumo, antes da busca
   renderProfileHead();
   $("#drawerScrim")?.addEventListener("click",closeDrawer);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
