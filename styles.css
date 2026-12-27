@@ -1,4 +1,4 @@
-@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair15") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair16") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 :root{
   --bg:#f5f6f8; --surface:#fff; --ink:#101319; --muted:#5b6472; --line:#e2e6ee;
   --cobalt:#2447d6; --cobalt-soft:#e7ecff; --gold:#d4af37; --shadow:0 10px 30px rgba(16,19,25,.08);
@@ -1019,3 +1019,45 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .login-details summary{cursor:pointer;font-weight:750;font-size:16px;min-height:28px}
 .login-details[open] summary{margin-bottom:8px}
 @media (max-width:375px){.pair-code{letter-spacing:.08em;padding-left:.08em}.pair-code-box{padding:16px 8px 12px}}
+
+/* Motion site inteiro (agente motion, Premium): espírito dashboard,
+   um movimento só, sem bounce/overshoot, só transform/opacity, leve iPhone */
+@keyframes motion-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes motion-side{from{opacity:0;transform:translateX(-14px)}to{opacity:1;transform:none}}
+.view,.detail-view{animation:motion-rise 420ms var(--ease-enter) both}
+.view>.card,.view>.hero,.onboard-grid>.onboard-card{animation:motion-rise 480ms var(--ease-enter) both}
+.view>.card:nth-of-type(2),.onboard-grid>.onboard-card:nth-child(2){animation-delay:70ms}
+.view>.card:nth-of-type(3),.onboard-grid>.onboard-card:nth-child(3){animation-delay:130ms}
+.view>.card:nth-of-type(4){animation-delay:180ms}
+.view>.card:nth-of-type(n+5){animation-delay:220ms}
+.hero .kicker{animation:motion-rise 440ms var(--ease-enter) 30ms both}
+.hero h1{animation:motion-rise 500ms var(--ease-enter) 90ms both}
+.hero p{animation:motion-rise 480ms var(--ease-enter) 150ms both}
+.hero .metrics{animation:motion-rise 500ms var(--ease-enter) 210ms both}
+.ex-item,.ex,.pr,.library-list button,.next-ex-list button,.history-item{animation:motion-rise 420ms var(--ease-enter) both}
+.ex-item:nth-child(2),.library-list button:nth-child(2){animation-delay:45ms}
+.ex-item:nth-child(3),.library-list button:nth-child(3){animation-delay:90ms}
+.ex-item:nth-child(4),.library-list button:nth-child(4){animation-delay:135ms}
+.ex-item:nth-child(5),.library-list button:nth-child(5){animation-delay:180ms}
+.ex-item:nth-child(n+6),.library-list button:nth-child(n+6){animation-delay:220ms}
+.drawer.open .drawer-item{animation:motion-side 380ms var(--ease-enter) both}
+.drawer.open .drawer-item:nth-child(2){animation-delay:35ms}
+.drawer.open .drawer-item:nth-child(3){animation-delay:70ms}
+.drawer.open .drawer-item:nth-child(4){animation-delay:105ms}
+.drawer.open .drawer-item:nth-child(5){animation-delay:140ms}
+.drawer.open .drawer-item:nth-child(n+6){animation-delay:175ms}
+.sheet-card,.modal-card{animation:sheet-in 420ms var(--ease-enter) both}
+.modal-card>*{animation:motion-rise 380ms var(--ease-enter) both}
+.modal-card>*:nth-child(2){animation-delay:50ms}
+.modal-card>*:nth-child(3){animation-delay:100ms}
+.modal-card>*:nth-child(n+4){animation-delay:140ms}
+.week .day,.cal .day,.mini-day{animation:cell-in 380ms var(--ease-enter) both}
+.week .day:nth-child(2),.mini-cal .mini-day:nth-child(7n+2){animation-delay:35ms}
+.week .day:nth-child(3),.mini-cal .mini-day:nth-child(7n+3){animation-delay:70ms}
+.week .day:nth-child(4),.mini-cal .mini-day:nth-child(7n+4){animation-delay:105ms}
+.week .day:nth-child(5),.mini-cal .mini-day:nth-child(7n+5){animation-delay:140ms}
+.week .day:nth-child(6),.mini-cal .mini-day:nth-child(7n+6){animation-delay:175ms}
+.week .day:nth-child(7),.mini-cal .mini-day:nth-child(7n){animation-delay:210ms}
+details[open] .logline,details[open] .ai-help-item p{animation:motion-rise 340ms var(--ease-enter) both}
+.primary,.video,.ghost,.chip,.tab,.avatar,.drawer-item,.ex-item,.onboard-card,.metric{transition:transform 220ms var(--ease-enter),background 260ms var(--ease-premium),color 260ms var(--ease-premium),border-color 260ms var(--ease-premium)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
