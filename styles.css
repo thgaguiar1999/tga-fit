@@ -1,4 +1,4 @@
-@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair17") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair18") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 :root{
   --bg:#f5f6f8; --surface:#fff; --ink:#101319; --muted:#5b6472; --line:#e2e6ee;
   --cobalt:#2447d6; --cobalt-soft:#e7ecff; --gold:#d4af37; --shadow:0 10px 30px rgba(16,19,25,.08);
@@ -1075,3 +1075,10 @@ details[open] .logline,details[open] .ai-help-item p{animation:motion-rise 340ms
 @keyframes success-fade{from{opacity:0}to{opacity:1}}
 @keyframes success-card-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.success-popup,.success-card,.success-card b,.success-card span,.success-check circle,.success-check path{animation:none!important;stroke-dashoffset:0!important}}
+
+/* Botão voltar margem superior esquerda, motion um movimento */
+.back-motion{display:inline-flex;align-items:center;gap:2px;margin:2px auto 10px 0;text-align:left;animation:motion-side 380ms var(--ease-enter) both;transition:transform 240ms var(--ease-enter),opacity 240ms var(--ease-enter)}
+.back-motion .back-arrow{display:inline-block;font-size:22px;line-height:1;transition:transform 240ms var(--ease-enter)}
+.back-motion:active{transform:translateX(-3px);opacity:.75}
+.back-motion:active .back-arrow{transform:translateX(-3px)}
+@media (prefers-reduced-motion:reduce){.back-motion{animation:none;transition:none}.back-motion .back-arrow{transition:none}}

@@ -1673,7 +1673,7 @@ function exerciseCard(ex,i){ return exerciseListItem(ex,i); }
 function exerciseDetailHTML(ex){
   const pr=prOf(ex), hist=historyOf(ex);
   return `<section class="view detail-view">
-    <button class="back" id="detailBack" type="button">‹ Treino ${esc(ex.workout)}</button>
+    <button class="back back-motion" id="detailBack" type="button">‹ Treino ${esc(ex.workout)}</button>
     <div class="hero detail-hero"><div class="kicker">Treino ${esc(ex.workout)} · exercício ${esc(ex.position||"")}</div>
       <h1 class="detail-title">${esc(ex.name)}</h1>
       <p>${esc(ex.sets_reps||"")}${ex.rest?" · descanso "+esc(ex.rest):""}</p>
@@ -2000,24 +2000,25 @@ function searchResultsHTML(){
   if(!found.length) return `<p class="small muted">Nada encontrado para “${esc(searchTerm)}”.</p>`;
   return found.map((ex,i)=>exerciseCard(ex,i)).join("");
 }
+function backToResumoHTML(){return `<button class="back back-motion" data-back-resumo type="button" aria-label="Voltar ao Resumo"><span class="back-arrow" aria-hidden="true">‹</span> Voltar</button>`}
 function renderWorkout(letter){
   const w=workouts.find(x=>x.letter===letter)||{letter,day:"",focus:"Seu treino"};
   const list=exercises.filter(e=>e.workout===letter).sort((a,b)=>a.position-b.position);
-  return `<section class="view">
+  return `<section class="view">${backToResumoHTML()}
     <div class="hero"><div class="kicker">${esc(w.day||"Seu treino")}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p></div>
     <div class="ex-list">${list.map((ex,i)=>exerciseListItem(ex,i)).join("")}</div><p class="small muted list-hint">Toque num exercício para ver músculos, vídeo, técnica e registrar a série.</p>
   </section>`;
 }
 function renderRecordes(){
   const rows=exercises.map(ex=>({ex,pr:prOf(ex)})).filter(r=>r.pr).sort((a,b)=>b.pr-a.pr);
-  return `<section class="view">
+  return `<section class="view">${backToResumoHTML()}
     <div class="hero"><div class="kicker">Recordes</div><h1 data-count="${rows.length}">0</h1><p>exercícios com recorde registrado</p></div>
     ${monthlyRankingHTML()}
     <div class="card">${rows.map((r,i)=>`<button class="pr pr-button" data-open-ex="${esc(r.ex.name)}" type="button" style="animation-delay:${Math.min(i*40,360)}ms"><span>${esc(r.ex.name)}<br><small>Treino ${esc(r.ex.workout)}</small></span><b>${fmtKg(r.pr)}</b></button>`).join("")||'<p class="muted">Sem recordes ainda.</p>'}</div>
   </section>`;
 }
 function renderCalendario(){
-  return `<section class="view"><div class="hero"><div class="kicker">Seu histórico</div><h1>Calendário</h1><p>Toque num dia para ver o resumo do treino.</p></div>${calendarHTML()}</section>`;
+  return `<section class="view">${backToResumoHTML()}<div class="hero"><div class="kicker">Seu histórico</div><h1>Calendário</h1><p>Toque num dia para ver o resumo do treino.</p></div>${calendarHTML()}</section>`;
 }
 function render(){
   const needsOnboarding=!exercises.length;
@@ -2046,6 +2047,7 @@ function render(){
   animateIn(app);
   app.querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
   app.querySelectorAll("[data-go-screen]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.goScreen)));
+  app.querySelectorAll("[data-back-resumo]").forEach(b=>b.addEventListener("click",()=>goTo("Resumo")));
   $("#detailBack")?.addEventListener("click",()=>transitionTo(()=>{detailExercise=null;render();window.scrollTo({top:0});}));
   bindExerciseActions(app);
   const prev=$("#calPrev"), next=$("#calNext");
