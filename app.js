@@ -299,6 +299,18 @@ function showBanner(html,success){ const b=$("#banner"); b.innerHTML=html+' <but
   b.querySelector(".banner-x").addEventListener("click",hideBanner);
 }
 function hideBanner(){ $("#banner").hidden=true; }
+let successPopupTimer=null;
+function showSuccessPopup(detail){
+  hideBanner();
+  document.querySelector(".success-popup")?.remove();
+  const el=document.createElement("div");
+  el.className="success-popup"; el.setAttribute("role","status"); el.setAttribute("aria-live","polite");
+  el.innerHTML=`<div class="success-card"><svg class="success-check" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28"/><path d="M20 33l8 8 16-18"/></svg><b>Registro concluído</b><span>${detail}</span></div>`;
+  document.body.appendChild(el);
+  const close=()=>{clearTimeout(successPopupTimer);el.classList.add("leaving");setTimeout(()=>el.remove(),REDUCED?0:260)};
+  el.addEventListener("click",close);
+  successPopupTimer=setTimeout(close,2400);
+}
 
 function deriveWorkouts(){
   const letters=[...new Set(exercises.map(e=>e.workout).filter(Boolean))].sort();
@@ -1824,7 +1836,7 @@ function bindExerciseActions(scope){
         if(workouts.some(w=>w.letter===ex.workout)) tab=ex.workout;
         detailExercise=null; render(); window.scrollTo({top:0});
       });
-      showBanner(`✓ Registro finalizado: ${esc(ex.name)} · ${summary}.${discarded?" Série digitada descartada.":""}`,true);
+      showSuccessPopup(`${esc(ex.name)} · ${summary}.${discarded?" Série digitada descartada.":""}`);
     });
     form.addEventListener("submit",async ev=>{
       ev.preventDefault();
@@ -1875,10 +1887,10 @@ async function saveSetInner(ex,load,reps,label,opts){
   }else if(!sb){
     logs.push(row); saveLocalData();
   }else{showBanner("Entre na sua conta para registrar.");return false}
-  if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); return true; }
+  if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`Série ${esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`); return true; }
   render();
   if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${fmtKg(load)}</b></div><p>PR anterior: ${fmtKg(previousPR)}. Comemora, mas mantém a técnica.</p>`);
-  else showBanner(label==="—"?`✓ Registrado sem contar série: ${esc(ex.name)} · ${fmtKg(load)}.`:`✓ Série ${esc(label)} registrada: ${esc(ex.name)} · ${fmtKg(load)}.`,true);
+  else showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`Série ${esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`);
   return true;
 }
 function streakPhrase(){

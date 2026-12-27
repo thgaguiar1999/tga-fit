@@ -1,4 +1,4 @@
-@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair16") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair17") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 :root{
   --bg:#f5f6f8; --surface:#fff; --ink:#101319; --muted:#5b6472; --line:#e2e6ee;
   --cobalt:#2447d6; --cobalt-soft:#e7ecff; --gold:#d4af37; --shadow:0 10px 30px rgba(16,19,25,.08);
@@ -1061,3 +1061,17 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 details[open] .logline,details[open] .ai-help-item p{animation:motion-rise 340ms var(--ease-enter) both}
 .primary,.video,.ghost,.chip,.tab,.avatar,.drawer-item,.ex-item,.onboard-card,.metric{transition:transform 220ms var(--ease-enter),background 260ms var(--ease-premium),color 260ms var(--ease-premium),border-color 260ms var(--ease-premium)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Pop-up sucesso registro: check motion premium, sem bounce */
+.success-popup{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:24px;background:rgba(5,8,15,.38);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:success-fade 320ms var(--ease-enter) both}
+.success-popup.leaving{opacity:0;transition:opacity 260ms ease}
+.success-card{display:grid;justify-items:center;gap:8px;max-width:min(340px,90vw);padding:28px 30px;border-radius:26px;background:var(--card,#171c28);border:1px solid rgba(23,99,255,.55);box-shadow:0 24px 70px rgba(0,0,0,.45);text-align:center;animation:success-card-in 480ms var(--ease-enter) both}
+.success-card b{font-size:20px;letter-spacing:-.02em;animation:motion-rise 420ms var(--ease-enter) 180ms both}
+.success-card span{color:var(--muted);font-size:14px;line-height:1.45;animation:motion-rise 420ms var(--ease-enter) 260ms both}
+.success-check{width:76px;height:76px;fill:none;stroke:#1763ff;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+.success-check circle{stroke-dasharray:176;stroke-dashoffset:176;animation:check-draw 620ms var(--ease-enter) both}
+.success-check path{stroke:#fff;stroke-dasharray:40;stroke-dashoffset:40;animation:check-draw 420ms var(--ease-enter) 340ms both}
+@keyframes check-draw{to{stroke-dashoffset:0}}
+@keyframes success-fade{from{opacity:0}to{opacity:1}}
+@keyframes success-card-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.success-popup,.success-card,.success-card b,.success-card span,.success-check circle,.success-check path{animation:none!important;stroke-dashoffset:0!important}}
