@@ -1938,7 +1938,7 @@ function renderResumo(){
     : volDelta<0?`▼ ${Math.abs(volDelta)}% vs. semana passada (${fmtVolume(volPrev)})`
     :"—";
   return `<section class="view resumo-view">
-    <div class="brand resumo-brand" aria-label="TGA Fit">TGA <span>FIT</span></div>
+    <div class="brand resumo-brand" aria-label="TGA Fit"><i>T</i><i>G</i><i>A</i><i class="brand-gap"></i><span><i>F</i><i>I</i><i>T</i></span></div>
     <div class="card search-card"><h2>Buscar exercício</h2>
       <div class="search-row"><input id="search" class="search" type="search" maxlength="100" placeholder="Ex.: supino inclinado" value="${esc(searchTerm)}" aria-label="Buscar exercício">${searchTerm?'<button class="ghost" id="searchClear" type="button">Limpar</button>':""}</div>
       <div id="searchResults">${searchTerm?searchResultsHTML():""}</div>
