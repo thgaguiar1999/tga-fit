@@ -2227,7 +2227,7 @@ async function pairingTick(){
     });
     const data=await res.json().catch(()=>null);
     if(data&&data.status==="pending"){
-      pairingPaint("Aguardando…");
+      pairingPaint("Aguardando aprovação no navegador…");
     }else if(data&&data.status==="approved"&&data.token_hash){
       pairingPaint("Aprovado! Entrando…");
       const {data:session,error}=await sb.auth.verifyOtp({token_hash:data.token_hash,type:"magiclink"});
@@ -2253,12 +2253,11 @@ function startPairingPoll(){
 async function createPairing(){
   const create=$("#pairCreate");
   if(create){create.disabled=true;create.textContent="Gerando…";}
-  // Abre a janela do navegador já no toque (gesto do usuário), antes da
-  // chamada de rede: depois do await o aparelho pode bloquear a abertura.
-  // No app da tela inicial, link externo abre no navegador padrão do
-  // aparelho. O código entra na URL assim que ele é gerado.
-  let browserWin=null;
-  try{browserWin=window.open("about:blank","_blank"); if(browserWin)browserWin.opener=null;}catch(e){}
+  // iOS tela inicial: window.open("about:blank") + navegar depois da rede
+  // para o mesmo domínio é recapturado pelo app instalado (scope "/") e
+  // reinicia na tela principal, sem abrir o navegador. Por isso são dois
+  // toques honestos: gerar o código e tocar no link direto "Abrir
+  // navegador" (target=_blank, gesto real da pessoa), que sai do app.
   try{
     const bytes=new Uint8Array(32); crypto.getRandomValues(bytes);
     const secret=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
@@ -2267,22 +2266,15 @@ async function createPairing(){
     if(error)throw error;
     localStorage.setItem("tga-login-pairing",JSON.stringify({
       id:data.id,secret,code:data.code,expiresAt:Date.parse(data.expires_at)}));
-    pairingPaint("Aguardando…");
+    pairingPaint("Código pronto. Toque em Abrir navegador.");
     startPairingPoll();
-    const approveUrl="https://tgafit.vercel.app/?aprovar="+encodeURIComponent(data.code);
-    let opened=false;
-    if(browserWin&&!browserWin.closed){
-      try{browserWin.location.href=approveUrl; opened=true;}catch(e){}
-    }
-    if(!opened){
-      // Abertura bloqueada: clica no botão "Abrir navegador" (link externo
-      // target=_blank). Se nem isso abrir, o código segue visível na tela
-      // com o botão pra tocar — nada se perde.
-      const open=$("#pairOpenSafari");
-      if(open){open.href=approveUrl; open.click();}
+    const open=$("#pairOpenSafari");
+    if(open){
+      open.href="https://tgafit.vercel.app/?aprovar="+encodeURIComponent(data.code);
+      open.classList.add("pair-open-ready");
+      try{open.focus({preventScroll:true});}catch(e){}
     }
   }catch(e){
-    if(browserWin&&!browserWin.closed){try{browserWin.close();}catch(_){}}
     pairingPaint("Não consegui gerar. Tente de novo.",true);
   }
 }

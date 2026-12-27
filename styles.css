@@ -1,4 +1,4 @@
-@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair19") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Archivo Black";src:url("archivo-black.woff2?v=pair20") format("woff2");font-weight:400;font-style:normal;font-display:swap}
 :root{
   --bg:#f5f6f8; --surface:#fff; --ink:#101319; --muted:#5b6472; --line:#e2e6ee;
   --cobalt:#2447d6; --cobalt-soft:#e7ecff; --gold:#d4af37; --shadow:0 10px 30px rgba(16,19,25,.08);
@@ -1015,6 +1015,7 @@ details[open] .logline:nth-child(n){animation-delay:0ms}
 .pair-code-box{text-align:center;border:1px dashed var(--cobalt);border-radius:16px;padding:20px 12px 16px;margin:14px 0 4px;background:var(--surface)}
 .pair-code{font-size:clamp(32px,11vw,52px);font-weight:900;letter-spacing:.12em;padding-left:.12em;line-height:1.1;color:var(--ink);word-break:keep-all;white-space:nowrap;max-width:100%}
 .pair-open{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:48px;margin-top:12px}
+.pair-open-ready{outline:3px solid rgba(23,99,255,.45);outline-offset:3px}
 .pair-approve-input{text-transform:uppercase}
 .login-details summary{cursor:pointer;font-weight:750;font-size:16px;min-height:28px}
 .login-details[open] summary{margin-bottom:8px}
