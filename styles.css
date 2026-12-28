@@ -1111,3 +1111,18 @@ button:active,.file-card:active{transform:scale(.97);transition-duration:100ms}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
+
+/* ============================================================
+   TECLADO MOBILE 2026-12-28 (pedido de Thiago)
+   Campo focado visível acima do teclado: --kb é a altura do
+   teclado (JS via visualViewport, 0 sem teclado). Vira espaço
+   extra no fim da página e empurra o modal para cima, senão
+   campo no fim da tela não tem para onde rolar.
+   ============================================================ */
+:root{--kb:0px}
+body{padding-bottom:var(--kb)}
+input,textarea,select,[contenteditable="true"]{
+  scroll-margin-top:96px;scroll-margin-bottom:24px}
+.sheet{padding-bottom:calc(16px + var(--kb))}
+.modal-card{max-height:calc(86dvh - var(--kb));
+  scroll-padding-top:16px;scroll-padding-bottom:24px}

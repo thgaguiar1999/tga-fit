@@ -35,6 +35,77 @@ function isoOf(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,
 function addDays(iso,n){ const d=parseISO(iso); d.setDate(d.getDate()+n); return isoOf(d); }
 
 const REDUCED = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Campo focado visível acima do teclado (pedido de Thiago, 2026-12-28):
+// ao tocar num campo digitável (carga, reps, busca, login, código...), o
+// teclado mobile subia e o campo ficava escondido atrás dele. Agora, no
+// focusin e quando o visualViewport encolhe (teclado abrindo), rolamos só
+// o necessário para o campo caber entre o cabeçalho e o teclado. O --kb
+// (altura do teclado) vira espaço extra no fim da página/modal, senão
+// campo no fim da tela não teria para onde rolar.
+function isEditableField(el){
+  if(!el || !el.tagName) return false;
+  if(el.isContentEditable) return true;
+  if(el.tagName==="TEXTAREA" || el.tagName==="SELECT") return true;
+  if(el.tagName!=="INPUT") return false;
+  return !["checkbox","radio","file","hidden","range","color","button","submit","reset","image"].includes((el.type||"text").toLowerCase());
+}
+function keyboardInset(){
+  const vv=window.visualViewport;
+  if(!vv) return 0;
+  return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+}
+function syncKeyboardInset(){
+  const kb=isEditableField(document.activeElement) ? keyboardInset() : 0;
+  document.documentElement.style.setProperty("--kb", kb+"px");
+  return kb;
+}
+let kbTimers=[];
+function clearKbTimers(){ kbTimers.forEach(clearTimeout); kbTimers=[]; }
+function scrollFieldIntoView(el){
+  if(!el || !el.isConnected || document.activeElement!==el) return;
+  syncKeyboardInset();
+  const vv=window.visualViewport;
+  const viewTop=vv ? vv.offsetTop : 0;
+  const viewBottom=viewTop + (vv ? vv.height : window.innerHeight);
+  const rect=el.getBoundingClientRect();
+  const header=84, margin=16; // cabeçalho fixo ~80px + respiro
+  let delta=0;
+  if(rect.bottom > viewBottom-margin) delta=rect.bottom-(viewBottom-margin);
+  else if(rect.top < viewTop+header) delta=rect.top-(viewTop+header);
+  if(!delta) return; // já visível: não mexe (não briga com a rolagem da pessoa)
+  // Não empurra o topo do campo para baixo do cabeçalho; campo mais alto
+  // que a área visível (textarea grande) prioriza o topo visível.
+  if(delta>0) delta=Math.min(delta, Math.max(0, rect.top-(viewTop+header)));
+  if(!delta) return;
+  let scroller=null;
+  for(let p=el.parentElement; p && p!==document.body; p=p.parentElement){
+    const oy=getComputedStyle(p).overflowY;
+    if((oy==="auto"||oy==="scroll") && p.scrollHeight>p.clientHeight+4){ scroller=p; break; }
+  }
+  const behavior=REDUCED ? "auto" : "smooth";
+  if(scroller) scroller.scrollBy({top:delta, behavior});
+  else window.scrollBy({top:delta, behavior});
+}
+function scheduleFieldVisible(el){
+  clearKbTimers();
+  // O teclado leva ~300ms para abrir; confere em etapas e para no blur.
+  [60,320,650].forEach(ms=>kbTimers.push(setTimeout(()=>scrollFieldIntoView(el),ms)));
+}
+document.addEventListener("focusin",e=>{
+  if(isEditableField(e.target)) scheduleFieldVisible(e.target);
+});
+document.addEventListener("focusout",e=>{
+  if(!isEditableField(e.target)) return;
+  clearKbTimers();
+  setTimeout(()=>{ if(!isEditableField(document.activeElement)) syncKeyboardInset(); },80);
+});
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize",()=>{
+    syncKeyboardInset();
+    if(isEditableField(document.activeElement)) scheduleFieldVisible(document.activeElement);
+  });
+}
 const MUTANT='<svg class="mutant" viewBox="0 0 120 110" aria-hidden="true" focusable="false"><path d="M28 38 L14 14 L40 26 Z" fill="#2f5bff"/><path d="M92 38 L106 14 L80 26 Z" fill="#2f5bff"/><rect x="24" y="30" width="72" height="62" rx="24" fill="#2f5bff"/><circle cx="44" cy="56" r="6" fill="#0b0e14"/><circle cx="76" cy="56" r="6" fill="#0b0e14"/><path d="M40 76 Q60 88 80 76 L74 76 L69 84 L63 76 L57 84 L51 76 L46 84 Z" fill="#0b0e14"/></svg>';
 const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
 function confettiFrom(el){
