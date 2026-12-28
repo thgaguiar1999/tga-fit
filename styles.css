@@ -1271,3 +1271,14 @@ input,textarea,select,[contenteditable="true"]{
   .bottom-nav,.bottom-nav-indicator,.bottom-nav-item{transition:none!important}
   .bottom-nav-item.preview{transform:none}
 }
+
+/* Lista de treinos (Thiago, 2026-12-28): todos, próximo sugerido destacado */
+.workout-list{display:grid;gap:12px;margin-top:16px}
+.workout-card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;color:var(--ink);box-shadow:var(--shadow)}
+.workout-card.suggested{border-color:var(--cobalt);background:var(--cobalt-soft)}
+.workout-letter{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:12px;background:var(--surface-2,var(--surface));border:1px solid var(--line);font-weight:850;font-size:18px}
+.workout-card.suggested .workout-letter{background:#1763ff;border-color:#1763ff;color:#fff}
+.workout-info{display:grid;gap:2px;min-width:0;flex:1}
+.workout-info small{color:var(--muted)}
+.workout-badge{flex:0 0 auto;background:#1763ff;color:#fff;border-radius:8px;padding:4px 8px;font-size:11px;font-weight:800}
+.workout-badge{white-space:nowrap}.workout-info b,.workout-info small{overflow-wrap:anywhere}

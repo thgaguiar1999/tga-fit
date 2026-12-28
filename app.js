@@ -306,7 +306,7 @@ function goTo(screen){ closeDrawer(); transitionTo(()=>{ tab=screen; detailExerc
 function openExercise(name){ closeDrawer(); transitionTo(()=>{ detailExercise=name; render(); window.scrollTo({top:0}); }); }
 
 // Barra inferior flutuante (aprovada por Thiago, 2026-12-28):
-// Menu · Resumo · Treino · Calendário. Deslizar o dedo sobre ela acende
+// Menu · Início · Treino · Calendário. Deslizar o dedo sobre ela acende
 // o item sob o dedo (indicador segue o dedo, tipo WhatsApp) e soltar
 // navega. Some com teclado/campo focado, modal/folha, drawer e registro
 // de série abertos (CSS :has + classes) — nunca cobre campo nem botão.
@@ -315,6 +315,7 @@ function bottomNavActiveKey(){
   if(drawerOpen) return "menu";
   if(detailExercise) return "treino";
   if(tab==="Resumo") return "resumo";
+  if(tab==="Treinos") return "treino";
   if(tab==="Calendario") return "calendario";
   if(workouts.some(w=>w.letter===tab)) return "treino";
   return "";
@@ -336,7 +337,7 @@ function bottomNavGo(key){
   if(key==="menu"){ openDrawer(); return; }
   if(key==="resumo"){ goTo("Resumo"); return; }
   if(key==="calendario"){ goTo("Calendario"); return; }
-  if(key==="treino"){ goTo(workouts.length?nextWorkout().letter:"Resumo"); }
+  if(key==="treino"){ goTo(workouts.length?"Treinos":"Resumo"); }
 }
 function bindBottomNav(){
   const nav=$("#bottomNav"); if(!nav||nav.dataset.bound) return;
@@ -385,7 +386,7 @@ function bindBottomNav(){
 function renderDrawer(){
   const d=$("#drawer"), sc=$("#drawerScrim"); if(!d) return;
   const aiState=aiDrawerState();
-  const items=[["Resumo","Resumo","⌂"],...workouts.map(w=>[w.letter,"Treino "+w.letter,w.letter]),["Calendario","Calendário","▦"],["Recordes","Recordes","♛"]];
+  const items=[["Resumo","Início","⌂"],...workouts.map(w=>[w.letter,"Treino "+w.letter,w.letter]),["Calendario","Calendário","▦"],["Recordes","Recordes","♛"]];
   d.innerHTML=`
    <div class="drawer-profile">
      <button id="drawerAvatar" class="avatar drawer-avatar" type="button" aria-label="Trocar foto de perfil" title="Trocar foto">
@@ -396,7 +397,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair34" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair34" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair35" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair35" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -464,7 +465,7 @@ function showSuccessPopup(detail){
 function deriveWorkouts(){
   const letters=[...new Set(exercises.map(e=>e.workout).filter(Boolean))].sort();
   workouts=letters.map(letter=>({letter,day:workoutMeta[letter]?.day||"",focus:workoutMeta[letter]?.focus||inferWorkoutFocus(letter)}));
-  if(tab!=="Resumo"&&tab!=="Recordes"&&tab!=="Calendario"&&!letters.includes(tab)) tab="Resumo";
+  if(tab!=="Resumo"&&tab!=="Treinos"&&tab!=="Recordes"&&tab!=="Calendario"&&!letters.includes(tab)) tab="Resumo";
 }
 function inferWorkoutFocus(letter){
   const names=exercises.filter(e=>e.workout===letter).map(e=>normalizeName(e.name)).join(" ");
@@ -2174,13 +2175,20 @@ function searchResultsHTML(){
   if(!found.length) return `<p class="small muted">Nada encontrado para “${esc(searchTerm)}”.</p>`;
   return found.map((ex,i)=>exerciseCard(ex,i)).join("");
 }
-function backToResumoHTML(){return `<button class="back back-motion" data-back-resumo type="button" aria-label="Voltar ao Resumo"><span class="back-arrow" aria-hidden="true">‹</span> Voltar</button>`}
+function backToResumoHTML(){return `<button class="back back-motion" data-back-resumo type="button" aria-label="Voltar ao Início"><span class="back-arrow" aria-hidden="true">‹</span> Voltar</button>`}
 function renderWorkout(letter){
   const w=workouts.find(x=>x.letter===letter)||{letter,day:"",focus:"Seu treino"};
   const list=exercises.filter(e=>e.workout===letter).sort((a,b)=>a.position-b.position);
   return `<section class="view">${backToResumoHTML()}
     <div class="hero"><div class="kicker">${esc(w.day||"Seu treino")}</div><h1>Treino ${esc(letter)}</h1><p>${esc(w.focus)} · ${list.length} exercícios</p></div>
     <div class="ex-list">${list.map((ex,i)=>exerciseListItem(ex,i)).join("")}</div><p class="small muted list-hint">Toque num exercício para ver músculos, vídeo, técnica e registrar a série.</p>
+  </section>`;
+}
+function renderTreinos(){
+  const nx=nextWorkout();
+  return `<section class="view">${backToResumoHTML()}
+    <div class="hero"><div class="kicker">Sua planilha</div><h1>Treinos</h1><p>Toque num treino para abrir. O próximo sugerido vem destacado.</p></div>
+    <div class="workout-list">${workouts.map(w=>{const n=exercises.filter(e=>e.workout===w.letter).length;const sug=w.letter===nx.letter;return `<button class="workout-card${sug?" suggested":""}" data-go-screen="${esc(w.letter)}" type="button" aria-label="Abrir Treino ${esc(w.letter)}${sug?", próximo sugerido":""}"><span class="workout-letter">${esc(w.letter)}</span><span class="workout-info"><b>Treino ${esc(w.letter)}</b><small>${esc(w.focus||"")}${w.day?` · ${esc(w.day)}`:""} · ${n} ${n===1?"exercício":"exercícios"}</small></span>${sug?`<span class="workout-badge">Próximo sugerido</span>`:""}<span class="drawer-chev" aria-hidden="true">›</span></button>`}).join("")}</div>
   </section>`;
 }
 function renderRecordes(){
@@ -2206,13 +2214,14 @@ function render(){
     $("#app").innerHTML=onboardingHTML(); bindOnboarding(); animateIn($("#app")); return;
   }
   const app=$("#app");
-  const names=["Resumo",...workouts.map(w=>w.letter),"Calendario","Recordes"];
+  const names=["Resumo","Treinos",...workouts.map(w=>w.letter),"Calendario","Recordes"];
   const idx=names.indexOf(tab), dir=idx===lastTabIndex?0:(idx>lastTabIndex?1:-1);
   lastTabIndex=idx;
   const detail=detailExercise?exercises.find(e=>e.name===detailExercise):null;
   if(detailExercise&&!detail) detailExercise=null;
   app.innerHTML = detail ? exerciseDetailHTML(detail)
     : tab==="Resumo" ? renderResumo()
+    : tab==="Treinos" ? renderTreinos()
     : tab==="Calendario" ? renderCalendario()
     : tab==="Recordes" ? renderRecordes()
     : renderWorkout(tab);
