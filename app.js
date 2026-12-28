@@ -1734,7 +1734,7 @@ function calendarHTML(){
         dayOrder.map(name=>[name,sortSetsExecution(byEx[name])]).map(([name,sets])=>`<div class="logline day-ex"><span class="day-ex-name">${esc(name)}</span><span class="day-ex-sets">${sets.map(s=>`<span class="set-pill">${s.set_label?esc(s.set_label)+" · ":""}${esc(fmtKg(Number(s.load_kg)||0))}${s.reps?" × "+esc(s.reps):""}</span>`).join("")}</span></div>`).join("")
       }</details>`;
     }else{
-      detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança e sem quebrar a ofensiva.":"nenhum treino registrado."}</p>`;
+      detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança.":"nenhum treino registrado."}</p>`;
     }
   }
   return `<div class="card"><div class="cal-head"><button class="ghost" id="calPrev" type="button">‹</button><h2 style="margin:0;text-transform:capitalize">${esc(monthName)}</h2><button class="ghost" id="calNext" type="button">›</button></div>
@@ -1975,15 +1975,29 @@ async function saveSetInner(ex,load,reps,label,opts){
   else showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`Série ${esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`);
   return true;
 }
-function streakPhrase(){
+// Frase motivacional sob o mini-calendário (2026-12-28): sem citação ao
+// conceito antigo; calendário e weekStreak() interno seguem intactos.
+// Rotação determinística por dia: mesma frase o dia todo, troca no seguinte.
+function motivationalPhrase(now=new Date()){
  const name=profile.display_name&&profile.display_name!=="Seu nome"?profile.display_name.split(" ")[0]:"";
  const phrases=[
-  "A ofensiva gosta de constância, não de perfeição.",
-  "Um treino de cada vez. O calendário está de olho.",
+  "Um treino de cada vez. É assim que o progresso se constrói.",
   "Semana boa é semana com movimento registrado.",
-  "Descanso planejado também faz parte do jogo."
+  "Descanso planejado também faz parte do progresso.",
+  "Não precisa ser perfeito. Precisa ser frequente.",
+  "O resultado mora na repetição bem feita.",
+  "Hoje conta. Amanhã a gente continua.",
+  "Pequenos treinos somados viram grandes mudanças.",
+  "Aparecer já é metade do trabalho.",
+  "Ritmo sustentável ganha de empolgação passageira.",
+  "Cada registro é uma prova de que você voltou.",
+  "Treinar mesmo sem dia perfeito também é vitória.",
+  "Progresso de verdade se constrói semana após semana.",
+  "Faça o básico bem feito, de novo e de novo.",
+  "O corpo responde a quem aparece com frequência."
  ];
- const base=phrases[new Date().getDate()%phrases.length];
+ const dayNumber=Math.floor(Date.UTC(now.getFullYear(),now.getMonth(),now.getDate())/86400000);
+ const base=phrases[((dayNumber%phrases.length)+phrases.length)%phrases.length];
  return (name?name+", ":"")+base;
 }
 // Calendário minimalista do Resumo: mês atual, compacto, só o essencial.
@@ -2005,7 +2019,7 @@ function miniCalendarHTML(){
     <div class="mini-cal-head"><h2>${esc(monthName)}</h2>
     <button class="mini-cal-open" data-go-screen="Calendario" type="button">Calendário ›</button></div>
     <div class="mini-cal">${cells}</div>
-    <p class="small muted mini-cal-foot">${esc(streakPhrase())}</p>
+    <p class="small muted mini-cal-foot">${esc(motivationalPhrase())}</p>
   </div>`;
 }
 function renderResumo(){
@@ -2062,10 +2076,9 @@ function renderResumo(){
       <div class="volume-head"><h2>Volume semanal</h2><span class="small muted">seg–dom · soma das cargas</span></div>
       <p class="volume-value" data-count-volume="${vol}">${fmtVolume(0)}</p>
       <p class="small muted volume-note">${esc(volNote)}</p>
-      <div class="metrics volume-metrics">
+      <div class="metrics metrics-2 volume-metrics">
         <div class="metric"><b data-count="${exerciseCountInWeek(todayISO())}">0</b><span>exercícios na semana</span></div>
         <div class="metric"><b data-count="${sessionsInWeek(todayISO())}">0</b><span>sessões na semana</span></div>
-        <div class="metric"><b data-count="${weekStreak()}">0</b><span>semanas de ofensiva</span></div>
       </div>
       <div class="consistency-lines">
         <p class="small"><b>Último treino${lastDate?" ("+esc(weekdayName(lastDate).toLowerCase())+", "+esc(fmtShort(lastDate))+")":""}:</b> ${esc(lastAdhTxt)}</p>
@@ -2645,7 +2658,7 @@ function monthlyRankingHTML(){
  const sessions=new Set(mine.map(l=>l.date)).size;
  const exs=new Set(mine.map(l=>l.date+"|"+logIdentity(l))).size;
  const month=now.toLocaleDateString("pt-BR",{month:"long"});
- return `<div class="card"><h2 style="text-transform:capitalize">${esc(month)} em números</h2><div class="metrics"><div class="metric"><b>${sessions}</b><span>sessões no mês</span></div><div class="metric"><b>${exs}</b><span>exercícios no mês</span></div><div class="metric"><b>${weekStreak()}</b><span>semanas de ofensiva</span></div></div></div>`;
+ return `<div class="card"><h2 style="text-transform:capitalize">${esc(month)} em números</h2><div class="metrics metrics-2"><div class="metric"><b>${sessions}</b><span>sessões no mês</span></div><div class="metric"><b>${exs}</b><span>exercícios no mês</span></div></div></div>`;
 }
 // ===== Exportar progresso (PDF para o personal) =====
 // PDF gerado no navegador, sem servidor/custo/biblioteca: texto Helvetica,
@@ -2779,7 +2792,6 @@ function reportLines(r){
  add("1. Resumo e consistência",{size:14,bold:1,color:[.07,.14,.55],space:14});
  add("Treinos (dias com registro): "+r.sessions+" em "+r.days+" dias ("+r.consistency+"% dos dias)");
  add("Frequência média: "+r.freqPerWeek.toLocaleString("pt-BR",{maximumFractionDigits:1})+" treinos/semana  ·  Semanas com treino no período: "+r.weeksWithTraining);
- add("Ofensiva atual: "+r.streak+" semana(s) seguidas com treino");
  add("Séries registradas: "+r.sets+(r.adherence!==null?"  ·  Aderência à prescrição: "+r.adherence+"% ("+r.doneCapped+" de "+r.expectedSets+" séries prescritas nos treinos feitos)":""));
  add("Exercícios pulados: "+r.skippedCount+"  ·  Exercícios parciais (menos séries que o prescrito): "+r.partialCount);
  add("Treinos por semana (segunda a domingo):",{bold:1,space:6});

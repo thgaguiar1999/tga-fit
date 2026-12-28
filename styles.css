@@ -740,6 +740,7 @@ h1,h2,h3,.detail-title,.hero h1,.hero p,.meta,.small,.muted,
 
 /* Métricas (Resumo/recordes/hero): 3 colunas sem espremer a palavra. */
 .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.metrics-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .metric{min-width:0}
 .metric b,.metric span{display:block;overflow-wrap:break-word;word-break:normal}
 @media (max-width:430px){
