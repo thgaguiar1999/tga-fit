@@ -1026,7 +1026,8 @@ const TECHNIQUES={
  "strip set":"Strip set: reduza a carga em etapas e continue até perto da falha.",
  "falha":"Falha: continue até não conseguir completar outra repetição com boa forma.",
  "cluster":"Cluster: divida a série em blocos curtos com pausas breves.",
- "isometria":"Isometria: mantenha a posição e a contração sem movimentar a carga."
+ "isometria":"Isometria: mantenha a posição e a contração sem movimentar a carga.",
+ "3/7":"3/7: faça 3 repetições, descanse 15 segundos, depois 4, 5, 6 e 7 repetições, sempre descansando 15 segundos entre elas. Use um peso desafiador, mas que você consiga controlar (cerca de 70% do seu máximo). Depois descanse bem e repita tudo por 3 rodadas."
 };
 function techniqueHTML(technique){
  if(!technique) return "";
