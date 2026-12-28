@@ -1208,14 +1208,14 @@ input,textarea,select,[contenteditable="true"]{
 
 
 /* Muse via WhatsApp — botão clean pequeno sob a foto (2026-12-28)
-   Ícones próprios/minimalistas: faísca genérica + balão de conversa,
-   sem logo oficial nem verde de marca; grafite/cobalto da casa. */
+   Ícones oficiais Muse e WhatsApp, sem alteração de forma/cor,
+   separados (não combinados num logo só), pequenos e sem destaque
+   maior que a marca da casa, conforme diretrizes Meta/WhatsApp. */
 .drawer-claude-whatsapp{min-height:48px;margin-top:var(--s-2);padding:var(--s-2) var(--s-3);gap:var(--s-3);border-radius:var(--r-lg);font-size:14px;line-height:1.2}
 .drawer-claude-whatsapp .drawer-label{font-weight:800}
 .drawer-claude-whatsapp .drawer-label small{font-size:11.5px;margin-top:2px}
 .drawer-claude-whatsapp .drawer-chev{font-size:19px}
-.drawer-ico-duo{width:44px;height:32px;flex:0 0 44px;border-radius:var(--r-md);position:relative;background:var(--cobalt);color:#fff}
-.drawer-ico-duo svg{position:absolute;width:19px;height:19px}
-.drawer-ico-duo .ico-muse{left:5px;top:6px}
-.drawer-ico-duo .ico-chat{right:4px;bottom:4px;width:17px;height:17px;color:#fff}
+.drawer-ico-duo{width:62px;height:32px;flex:0 0 62px;border-radius:var(--r-md);position:relative;background:transparent;display:flex;align-items:center;gap:6px}
+.drawer-ico-duo img{width:28px;height:28px;flex:0 0 28px;display:block}
+.drawer-ico-duo .ico-muse{background:#fff;border-radius:8px;padding:3px;box-sizing:border-box}
 .drawer-claude-whatsapp.is-connected .drawer-ico-duo::after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;background:var(--cobalt);border:2px solid var(--surface)}
