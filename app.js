@@ -247,7 +247,7 @@ function renderProfileHead(){
 function changePhoto(){ const i=$("#avatarInput"); if(i) i.click(); }
 function aiDrawerState(){
   const connected=!!(user&&aiConnection.userId===user.id&&aiConnection.active>0);
-  if(!connected) return {connected:false,label:"Conecte-se com sua IA",sub:"Registre falando com seu assistente"};
+  if(!connected) return {connected:false,label:"Conecte-se com seu Muse",sub:"Conexão direta disponível hoje"};
   const sub=aiConnection.active>1?aiConnection.active+" chaves ativas":("Chave ativa"+(aiConnection.name?" · "+aiConnection.name:""));
   return {connected:true,label:"Conectado",sub};
 }
@@ -3005,10 +3005,10 @@ function newApiKey(){
 function openAiHelp(){
  document.querySelector("#aiHelpModal")?.remove();
  const items=[
-  ["A chave não foi aceita","Confira se copiou a chave inteira, sem espaço no começo ou no fim. Ela começa com <strong>tga_</strong>. Se continuar recusando, gere uma chave nova e troque a antiga na página segura da sua IA."],
+  ["A chave não foi aceita","Confira se copiou a chave inteira, sem espaço no começo ou no fim. Ela começa com <strong>tga_</strong>. Se continuar recusando, gere uma chave nova e troque a antiga na página segura do seu Muse."],
   ["A IA pediu a chave no chat","<strong>Não cole a chave no chat.</strong> Responda: “Abra a página segura do cofre para eu colar a chave.” Se você já colou no chat, volte aqui, revogue essa chave e gere outra."],
   ["Registrou, mas não aparece","Confira se está na mesma conta Google da chave. Feche e reabra o TGA Fit, ou atualize a página. Depois confira o Calendário na data certa e peça para a IA confirmar o exercício e a carga registrados."],
-  ["Chave revogada ou perdida","Chave revogada ou perdida não volta. Gere uma nova, coloque a nova na sua IA e revogue a antiga se ela ainda estiver ativa."],
+  ["Chave revogada ou perdida","Chave revogada ou perdida não volta. Gere uma nova, coloque a nova no seu Muse e revogue a antiga se ela ainda estiver ativa."],
   ["Exercício não encontrado","Use o nome igual ao que está no seu treino e diga a letra do treino, por exemplo: “Treino B, supino reto com halteres, 40 kg”. Se ainda não achar, peça para a IA listar seu treino antes de registrar."],
   ["Limite de 120 usos por hora","Você bateu o limite de segurança da chave. Espere um pouco e tente de novo mais tarde, sem ficar repetindo o mesmo registro."],
   ["O site parece antigo","Feche a aba ou o app do navegador e abra o TGA Fit de novo. Se continuar antigo, atualize a página. Em último caso, abra em uma aba anônima/privada e entre com sua conta Google."],
@@ -3032,10 +3032,10 @@ function openAiHelp(){
 }
 async function openApiKeys(){
  if(!sb||!user){showBanner("Entre na sua conta para gerar a chave.");return}
- showModal("Conecte-se com sua IA",`<p class="small muted">Carregando suas chaves…</p>`);
+ showModal("Conecte-se com seu Muse",`<p class="small muted">Carregando suas chaves…</p>`);
  const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
   .eq("user_id",user.id).order("created_at",{ascending:false});
- if(error){showModal("Conecte-se com sua IA",`<p class="small">Não consegui carregar: ${esc(error.message)}</p><div class="row"><button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>`);$("#openAiHelp").addEventListener("click",openAiHelp);return}
+ if(error){showModal("Conecte-se com seu Muse",`<p class="small">Não consegui carregar: ${esc(error.message)}</p><div class="row"><button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>`);$("#openAiHelp").addEventListener("click",openAiHelp);return}
  const activeKeys=(data||[]).filter(k=>!k.revoked_at);
  setAiConnection(activeKeys.length,activeKeys[0]&&activeKeys[0].name);
  const fmt=d=>d?new Date(d).toLocaleDateString("pt-BR"):"nunca";
@@ -3043,16 +3043,16 @@ async function openApiKeys(){
    <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
    ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
  const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme. Você também pode registrar minhas cargas e, se eu pedir e confirmar, importar um plano de treino novo direto para minha conta.';
- showModal("Conecte-se com sua IA",`
-  <div class="ai-connect-head"><p class="small muted">Sua IA registra direto na sua conta do TGA Fit. São 5 passos:</p>
+ showModal("Conecte-se com seu Muse",`
+  <div class="ai-connect-head"><p class="small muted"><strong>Conexão direta hoje: Muse.</strong> Ele registra direto na sua conta. ChatGPT, Gemini e outras IAs ainda não aceitam essa chave direta — nelas, gere o treino e importe aqui por copiar e colar. São 5 passos:</p>
   <button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>
   <ol class="howto-steps small">
    <li><strong>Gere sua chave</strong> aqui embaixo e copie — ela aparece uma única vez.</li>
    <li><strong>Copie o prompt</strong> pronto abaixo.</li>
-   <li><strong>Cole o prompt</strong> na sua IA (Muse, ChatGPT ou outra).</li>
+   <li><strong>Cole o prompt</strong> no seu Muse.</li>
    <li>Quando ela pedir, <strong>cole a chave só na página segura</strong> — nunca no chat.</li>
    <li><strong>Teste:</strong> fale “registra supino 40 kg” ou “como tá meu treino?”.</li></ol>
-  <details class="howto ai-can"><summary>O que sua IA pode fazer</summary>
+  <details class="howto ai-can"><summary>O que seu Muse pode fazer</summary>
    <ul class="howto-steps small">
     <li><strong>Registrar cargas falando</strong> — “registra supino 40 kg, 10 reps”.</li>
     <li><strong>Implementar treino novo</strong> — “monta meu treino novo e joga no TGA Fit”.</li>
@@ -3062,8 +3062,8 @@ async function openApiKeys(){
    </ul>
    <p class="small muted">Só o seu treino, nada além. Chave revogável: revogou, parou na hora.</p>
   </details>
-  <label class="field-label">Prompt pronto para sua IA</label>
-  <textarea class="textarea" id="aiPromptBox" readonly rows="5" aria-label="Prompt pronto para sua IA">${esc(aiPrompt)}</textarea>
+  <label class="field-label">Prompt pronto para seu Muse</label>
+  <textarea class="textarea" id="aiPromptBox" readonly rows="5" aria-label="Prompt pronto para seu Muse">${esc(aiPrompt)}</textarea>
   <div class="row"><button class="primary" id="copyAiPrompt" type="button">Copiar prompt</button>
   <button class="ghost" id="copyAiInstructions" type="button">Copiar link das instruções</button></div>
   <p class="small muted">A chave só acessa o seu treino. Revogue quando quiser e ela para na hora. Instruções: <a href="https://tgafit.vercel.app/llms.txt" target="_blank" rel="noopener noreferrer">tgafit.vercel.app/llms.txt</a></p>
@@ -3076,7 +3076,7 @@ async function openApiKeys(){
  const helpBtn=$("#openAiHelp");
  if(helpBtn)helpBtn.addEventListener("click",openAiHelp);
  const copyPrompt=$("#copyAiPrompt");
- if(copyPrompt)copyPrompt.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(aiPrompt);showBanner("Prompt copiado. Cole na sua IA.",true)}catch(_){$("#aiPromptBox").select();showBanner("Selecione e copie o prompt.")}});
+ if(copyPrompt)copyPrompt.addEventListener("click",async()=>{try{await navigator.clipboard.writeText(aiPrompt);showBanner("Prompt copiado. Cole no seu Muse.",true)}catch(_){$("#aiPromptBox").select();showBanner("Selecione e copie o prompt.")}});
  const copyAi=$("#copyAiInstructions");
  if(copyAi)copyAi.addEventListener("click",async()=>{try{await navigator.clipboard.writeText("https://tgafit.vercel.app/llms.txt");showBanner("Link das instruções copiado.",true)}catch(_){showBanner("Não consegui copiar. O link é tgafit.vercel.app/llms.txt")}});
  $("#genApiKey").addEventListener("click",async e=>{

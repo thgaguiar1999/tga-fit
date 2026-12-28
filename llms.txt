@@ -2,9 +2,8 @@
 
 O TGA Fit (https://tgafit.vercel.app) é um app de treino. Cada pessoa entra
 com a conta Google dela, monta o treino dela e registra as cargas. Com uma
-chave pessoal, o assistente de IA da pessoa (Muse ou outra IA capaz de
-chamar um endereço HTTPS) pode ler o treino dela, registrar séries e importar um plano de treino novo direto
-na conta dela — só na conta dela.
+chave pessoal, o Muse da pessoa pode ler o treino dela, registrar séries e importar um plano de treino novo direto
+na conta dela — só na conta dela. Conexão direta hoje: Muse (e agentes com terminal/código). ChatGPT, Gemini e outras IAs de chat ainda não aceitam essa chave direta; nelas o caminho é gerar o treino e importar no TGA Fit por copiar e colar. Não prometa conexão direta onde ela não existe.
 
 Página humana com as mesmas instruções: https://tgafit.vercel.app/conector.html
 
@@ -12,7 +11,7 @@ Página humana com as mesmas instruções: https://tgafit.vercel.app/conector.ht
 
 1. Entrar em https://tgafit.vercel.app com a conta Google dela.
 2. Abrir o menu lateral (tocar na foto de perfil).
-3. Tocar em "Chave para meu Muse", logo abaixo da foto.
+3. Tocar em "Conecte-se com seu Muse", logo abaixo da foto.
 4. Gerar a chave e copiar — ela aparece uma única vez.
 5. Colar a chave somente na página segura/cofre do assistente dela.
 
@@ -24,7 +23,7 @@ Página humana com as mesmas instruções: https://tgafit.vercel.app/conector.ht
 - Nunca escreva a chave em arquivo, log, código ou URL.
 - A chave só acessa o treino do dono dela. Não tente acessar outra conta.
 - A pessoa pode revogar a chave no site a qualquer momento
-  (menu lateral > Chave para meu Muse > Revogar); ela para na hora.
+  (menu lateral > Conecte-se com seu Muse > Revogar); ela para na hora.
 - No banco, a chave fica guardada só como hash SHA-256.
 - Limite: 120 usos por hora por chave.
 
