@@ -247,17 +247,17 @@ function renderProfileHead(){
 function changePhoto(){ const i=$("#avatarInput"); if(i) i.click(); }
 function aiDrawerState(){
   const connected=!!(user&&aiConnection.userId===user.id&&aiConnection.active>0);
-  if(!connected) return {connected:false,label:"Conecte-se com seu Muse",sub:"Conexão direta disponível hoje"};
+  if(!connected) return {connected:false,label:"Conecte-se com seu Muse via WhatsApp",sub:""};
   const sub=aiConnection.active>1?aiConnection.active+" chaves ativas":("Chave ativa"+(aiConnection.name?" · "+aiConnection.name:""));
-  return {connected:true,label:"Conectado",sub};
+  return {connected:true,label:"Conectado",sub:sub+" · Muse via WhatsApp"};
 }
 function paintAiDrawerItem(){
   const btn=$("#drawerApiKeys"); if(!btn) return;
   const state=aiDrawerState();
   btn.classList.toggle("is-connected",state.connected);
-  btn.setAttribute("aria-label",state.label+". "+state.sub);
+  btn.setAttribute("aria-label",state.sub?state.label+". "+state.sub:state.label);
   const label=btn.querySelector(".drawer-label");
-  if(label) label.innerHTML=esc(state.label)+"<small>"+esc(state.sub)+"</small>";
+  if(label) label.innerHTML=esc(state.label)+(state.sub?"<small>"+esc(state.sub)+"</small>":"");
 }
 function setAiConnection(active,name){
   aiConnection={userId:user?user.id:null,checked:true,active:Math.max(0,Number(active)||0),name:name||""}; aiConnectionAt=Date.now();
@@ -318,7 +318,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.label)}. ${esc(aiState.sub)}"><span class="drawer-ico"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1.8 14.1 8l6.2-2.1-4.3 5 4.3 5-6.2-2.1L12 20.2 9.9 13.8 3.7 15.9l4.3-5-4.3-5L9.9 8Z"/></svg></span><span class="drawer-label">${esc(aiState.label)}<small>${esc(aiState.sub)}</small></span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><svg class="ico-muse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg><svg class="ico-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.7 7.1L4 20l1.5-4A8 8 0 1 1 20 11.5Z"/><path d="M9 9.2c.2 2.3 2.5 4.6 4.8 4.8l1.2-1.5 2.4 1.1c-.3 1.3-1.3 2-2.7 1.8-3.9-.6-7.1-3.8-7.7-7.7C6.8 6.3 7.5 5.3 8.8 5L9.9 7.4Z" fill="currentColor" stroke="none"/></svg></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -3032,10 +3032,10 @@ function openAiHelp(){
 }
 async function openApiKeys(){
  if(!sb||!user){showBanner("Entre na sua conta para gerar a chave.");return}
- showModal("Conecte-se com seu Muse",`<p class="small muted">Carregando suas chaves…</p>`);
+ showModal("Conecte-se com seu Muse via WhatsApp",`<p class="small muted">Carregando suas chaves…</p>`);
  const {data,error}=await sb.from("api_keys").select("id,name,prefix,created_at,last_used_at,revoked_at")
   .eq("user_id",user.id).order("created_at",{ascending:false});
- if(error){showModal("Conecte-se com seu Muse",`<p class="small">Não consegui carregar: ${esc(error.message)}</p><div class="row"><button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>`);$("#openAiHelp").addEventListener("click",openAiHelp);return}
+ if(error){showModal("Conecte-se com seu Muse via WhatsApp",`<p class="small">Não consegui carregar: ${esc(error.message)}</p><div class="row"><button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>`);$("#openAiHelp").addEventListener("click",openAiHelp);return}
  const activeKeys=(data||[]).filter(k=>!k.revoked_at);
  setAiConnection(activeKeys.length,activeKeys[0]&&activeKeys[0].name);
  const fmt=d=>d?new Date(d).toLocaleDateString("pt-BR"):"nunca";
@@ -3043,8 +3043,8 @@ async function openApiKeys(){
    <span class="small"><strong>${esc(k.name)}</strong> · ${esc(k.prefix)}…<br><span class="muted">Criada em ${fmt(k.created_at)} · último uso: ${fmt(k.last_used_at)}${k.revoked_at?" · revogada":""}</span></span>
    ${k.revoked_at?"":`<button class="ghost" data-revoke-key="${k.id}" type="button">Revogar</button>`}</div>`).join("");
  const aiPrompt='Crie um conector com o TGA Fit para registrar meu treino direto na minha conta. Leia as instruções em https://tgafit.vercel.app/llms.txt e siga exatamente. Nunca me peça a chave no chat: quando precisar, abra a página segura do cofre para eu colar. Depois de conectar, teste listando meu treino e me confirme. Você também pode registrar minhas cargas e, se eu pedir e confirmar, importar um plano de treino novo direto para minha conta.';
- showModal("Conecte-se com seu Muse",`
-  <div class="ai-connect-head"><p class="small muted"><strong>Conexão direta hoje: Muse.</strong> Ele registra direto na sua conta. ChatGPT, Gemini e outras IAs ainda não aceitam essa chave direta — nelas, gere o treino e importe aqui por copiar e colar. São 5 passos:</p>
+ showModal("Conecte-se com seu Muse via WhatsApp",`
+  <div class="ai-connect-head"><p class="small muted"><strong>Conexão direta hoje: Muse.</strong> Você conversa com ele pelo WhatsApp e ele registra direto na sua conta — o TGA Fit não se conecta à sua conta do WhatsApp. ChatGPT, Gemini e outras IAs ainda não aceitam essa chave direta — nelas, gere o treino e importe aqui por copiar e colar. São 5 passos:</p>
   <button class="ghost ai-help-btn" id="openAiHelp" type="button"><span aria-hidden="true">?</span> Problemas?</button></div>
   <ol class="howto-steps small">
    <li><strong>Gere sua chave</strong> aqui embaixo e copie — ela aparece uma única vez.</li>

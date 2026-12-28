@@ -1205,3 +1205,17 @@ input,textarea,select,[contenteditable="true"]{
   .hero{padding:var(--s-5) var(--s-4);border-radius:var(--r-xl)}
   .card{padding:var(--s-4);border-radius:var(--r-xl)}
 }
+
+
+/* Muse via WhatsApp — botão clean pequeno sob a foto (2026-12-28)
+   Ícones próprios/minimalistas: faísca genérica + balão de conversa,
+   sem logo oficial nem verde de marca; grafite/cobalto da casa. */
+.drawer-claude-whatsapp{min-height:48px;margin-top:var(--s-2);padding:var(--s-2) var(--s-3);gap:var(--s-3);border-radius:var(--r-lg);font-size:14px;line-height:1.2}
+.drawer-claude-whatsapp .drawer-label{font-weight:800}
+.drawer-claude-whatsapp .drawer-label small{font-size:11.5px;margin-top:2px}
+.drawer-claude-whatsapp .drawer-chev{font-size:19px}
+.drawer-ico-duo{width:44px;height:32px;flex:0 0 44px;border-radius:var(--r-md);position:relative;background:var(--cobalt);color:#fff}
+.drawer-ico-duo svg{position:absolute;width:19px;height:19px}
+.drawer-ico-duo .ico-muse{left:5px;top:6px}
+.drawer-ico-duo .ico-chat{right:4px;bottom:4px;width:17px;height:17px;color:#fff}
+.drawer-claude-whatsapp.is-connected .drawer-ico-duo::after{content:"";position:absolute;right:-2px;bottom:-2px;width:10px;height:10px;border-radius:50%;background:var(--cobalt);border:2px solid var(--surface)}
