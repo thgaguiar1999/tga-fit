@@ -295,15 +295,93 @@ async function refreshAiConnection(force){
     return false;
   }
 }
-function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open"); refreshAiConnection();
+function openDrawer(){ drawerOpen=true; renderDrawer(); document.body.classList.add("drawer-open"); renderBottomNav(); refreshAiConnection();
   if(!REDUCED) document.querySelectorAll("#drawer .drawer-item,#drawer .drawer-profile").forEach((el,i)=>{
     try{ el.animate([{opacity:0,transform:"translateX(-12px)"},{opacity:1,transform:"none"}],
       {duration:320,delay:Math.min(50+i*30,230),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){}
   });
 }
-function closeDrawer(){ drawerOpen=false; document.body.classList.remove("drawer-open"); const d=$("#drawer"),sc=$("#drawerScrim"); if(d)d.classList.remove("open"); if(sc)sc.classList.remove("open"); }
+function closeDrawer(){ drawerOpen=false; document.body.classList.remove("drawer-open"); const d=$("#drawer"),sc=$("#drawerScrim"); if(d)d.classList.remove("open"); if(sc)sc.classList.remove("open"); renderBottomNav(); }
 function goTo(screen){ closeDrawer(); transitionTo(()=>{ tab=screen; detailExercise=null; searchTerm=""; render(); window.scrollTo({top:0}); }); }
 function openExercise(name){ closeDrawer(); transitionTo(()=>{ detailExercise=name; render(); window.scrollTo({top:0}); }); }
+
+// Barra inferior flutuante (aprovada por Thiago, 2026-12-28):
+// Menu · Resumo · Treino · Calendário. Deslizar o dedo sobre ela acende
+// o item sob o dedo (indicador segue o dedo, tipo WhatsApp) e soltar
+// navega. Some com teclado/campo focado, modal/folha, drawer e registro
+// de série abertos (CSS :has + classes) — nunca cobre campo nem botão.
+let bottomNavSliding=false, bottomNavSuppressClickUntil=0;
+function bottomNavActiveKey(){
+  if(drawerOpen) return "menu";
+  if(detailExercise) return "treino";
+  if(tab==="Resumo") return "resumo";
+  if(tab==="Calendario") return "calendario";
+  if(workouts.some(w=>w.letter===tab)) return "treino";
+  return "";
+}
+function renderBottomNav(){
+  const nav=$("#bottomNav"); if(!nav) return;
+  const active=bottomNavActiveKey();
+  const items=[...nav.querySelectorAll("[data-bottom-nav]")];
+  items.forEach(b=>{
+    const on=b.dataset.bottomNav===active;
+    b.classList.toggle("active",on);
+    if(on) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
+  });
+  const idx=items.findIndex(b=>b.dataset.bottomNav===active);
+  nav.classList.toggle("no-active",idx<0);
+  if(!bottomNavSliding && idx>=0) nav.style.setProperty("--nav-pos",String(idx));
+}
+function bottomNavGo(key){
+  if(key==="menu"){ openDrawer(); return; }
+  if(key==="resumo"){ goTo("Resumo"); return; }
+  if(key==="calendario"){ goTo("Calendario"); return; }
+  if(key==="treino"){ goTo(workouts.length?nextWorkout().letter:"Resumo"); }
+}
+function bindBottomNav(){
+  const nav=$("#bottomNav"); if(!nav||nav.dataset.bound) return;
+  nav.dataset.bound="1";
+  const items=[...nav.querySelectorAll("[data-bottom-nav]")];
+  const posFromX=x=>{
+    const r=nav.getBoundingClientRect(), pad=8;
+    const itemW=(r.width-pad*2)/items.length;
+    return Math.max(0,Math.min(items.length-1,(x-r.left-pad)/itemW-.5));
+  };
+  const preview=x=>{
+    const pos=posFromX(x), near=Math.round(pos);
+    nav.style.setProperty("--nav-pos",String(pos));
+    items.forEach((b,i)=>b.classList.toggle("preview",i===near));
+    return items[near].dataset.bottomNav;
+  };
+  const clearPreview=()=>items.forEach(b=>b.classList.remove("preview"));
+  let pointerId=null;
+  nav.addEventListener("pointerdown",e=>{
+    if(e.pointerType==="mouse"&&e.button!==0) return;
+    pointerId=e.pointerId; bottomNavSliding=true;
+    nav.classList.add("is-sliding");
+    try{nav.setPointerCapture(e.pointerId)}catch(err){}
+    preview(e.clientX);
+  });
+  nav.addEventListener("pointermove",e=>{
+    if(!bottomNavSliding||e.pointerId!==pointerId) return;
+    preview(e.clientX);
+  });
+  const finish=(e,activate)=>{
+    if(e.pointerId!==pointerId) return;
+    const key=activate?preview(e.clientX):null;
+    pointerId=null; bottomNavSliding=false;
+    nav.classList.remove("is-sliding"); clearPreview();
+    if(key){ bottomNavSuppressClickUntil=Date.now()+450; bottomNavGo(key); }
+    renderBottomNav();
+  };
+  nav.addEventListener("pointerup",e=>finish(e,true));
+  nav.addEventListener("pointercancel",e=>finish(e,false));
+  items.forEach(b=>b.addEventListener("click",()=>{
+    if(Date.now()<bottomNavSuppressClickUntil) return; // já navegou no soltar
+    bottomNavGo(b.dataset.bottomNav);
+  }));
+  renderBottomNav();
+}
 function renderDrawer(){
   const d=$("#drawer"), sc=$("#drawerScrim"); if(!d) return;
   const aiState=aiDrawerState();
@@ -318,7 +396,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair32" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair32" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair33" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair33" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -2118,7 +2196,8 @@ function renderCalendario(){
 }
 function render(){
   const needsOnboarding=!exercises.length;
-  renderDrawer();
+  document.body.classList.toggle("bottom-nav-hidden",needsOnboarding||replacingWorkout);
+  renderDrawer(); renderBottomNav();
   if(replacingWorkout&&exercises.length){
     $("#app").innerHTML=onboardingHTML(); bindOnboarding(); animateIn($("#app")); return;
   }
@@ -3217,7 +3296,7 @@ setInterval(silentRefresh,60000);
   // Toque: só o :active do CSS. O pop WAAPI global brigava com ele (2 scales).
   // injeta o cabeçalho de perfil no canto superior esquerdo
   // perfil já está no header; marca fica no Resumo, antes da busca
-  renderProfileHead();
+  renderProfileHead(); bindBottomNav();
   $("#drawerScrim")?.addEventListener("click",closeDrawer);
   document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDrawer()});
   bindTimer();

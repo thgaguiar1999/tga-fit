@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <title>TGA Fit — App de treino</title>
 <link rel="preconnect" href="https://qwgzecbcpkwfpssmymra.supabase.co" crossorigin>
-<link rel="stylesheet" href="styles.css?v=pair32">
+<link rel="stylesheet" href="styles.css?v=pair33">
 </head>
 <body>
 <header class="top">
@@ -29,6 +29,22 @@
 <div id="drawerScrim" class="drawer-scrim"></div>
 <aside id="drawer" class="drawer" aria-label="Menu lateral"></aside>
 <main id="app" class="app" aria-live="polite"></main>
+
+<nav id="bottomNav" class="bottom-nav" aria-label="Navegação principal">
+  <span class="bottom-nav-indicator" aria-hidden="true"></span>
+  <button class="bottom-nav-item" data-bottom-nav="menu" type="button" aria-label="Abrir menu">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 7h14M5 12h14M5 17h14"/></svg><span>Menu</span>
+  </button>
+  <button class="bottom-nav-item" data-bottom-nav="resumo" type="button" aria-label="Abrir resumo">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 11.2 12 4l7.5 7.2M6.5 9.8V20h11V9.8"/></svg><span>Resumo</span>
+  </button>
+  <button class="bottom-nav-item" data-bottom-nav="treino" type="button" aria-label="Abrir próximo treino">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 9v6M7 6.5v11M17 6.5v11M20.5 9v6M7 12h10"/></svg><span>Treino</span>
+  </button>
+  <button class="bottom-nav-item" data-bottom-nav="calendario" type="button" aria-label="Abrir calendário">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="5.5" width="16" height="14.5" rx="3"/><path d="M4 10h16"/><circle cx="8.2" cy="13.6" r="1.05"/><circle cx="12" cy="13.6" r="1.05"/><circle cx="15.8" cy="13.6" r="1.05"/><circle cx="8.2" cy="17" r="1.05"/><circle cx="12" cy="17" r="1.05"/><circle cx="15.8" cy="17" r="1.05"/></svg><span>Calendário</span>
+  </button>
+</nav>
 
 <footer>Designed by Thiago Gomes</footer>
 
@@ -50,8 +66,8 @@
 </div>
 
 <script defer src="supabase.js?v=sb1210"></script>
-<script defer src="config.js?v=pair32"></script>
-<script defer src="workout-parser.js?v=pair32"></script>
-<script defer src="app.js?v=pair32"></script>
+<script defer src="config.js?v=pair33"></script>
+<script defer src="workout-parser.js?v=pair33"></script>
+<script defer src="app.js?v=pair33"></script>
 </body>
 </html>
