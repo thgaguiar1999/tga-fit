@@ -1084,3 +1084,30 @@ details[open] .logline,details[open] .ai-help-item p{animation:motion-rise 340ms
 .back-motion:active{transform:translateX(-3px);opacity:.75}
 .back-motion:active .back-arrow{transform:translateX(-3px)}
 @media (prefers-reduced-motion:reduce){.back-motion{animation:none;transition:none}.back-motion .back-arrow{transition:none}}
+
+/* ============================================================
+   ANTI-SLOP 2026-12-28 — skills novas aprovadas por Thiago na demo
+   Emil: números tabulares em tudo, press 0,97, tracking apertado
+   Hallmark: cor por token, foco instantâneo, grades minmax(0,1fr),
+             sem rótulo caixa-alta espaçado
+   Sujin: sem brilho infinito/eyebrow/gradiente em texto, botão
+          <300ms, saída mais rápida que entrada, sem bounce
+   Anthropic/no-slop: motion só respondendo à ação, estado vazio
+          honesto, sem métrica inventada. Clean vence: nada redesenhado.
+   ============================================================ */
+:root{--brand:#1763ff}
+body{font-variant-numeric:tabular-nums}
+h1,h2,h3,.detail-title,.bm-primary-name{letter-spacing:-.02em}
+.modal-card p,.notice,.banner,.small,.hero p,.howto-steps{max-width:65ch}
+.bm-kicker,.chart-chip small,.cal .dow,.mini-dow,.install-badge{
+  text-transform:none;letter-spacing:.01em}
+.week,.cal,.mini-cal{grid-template-columns:repeat(7,minmax(0,1fr))}
+.set-actions{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+button:active,.file-card:active{transform:scale(.97);transition-duration:100ms}
+.drawer-item:active,.ex-item:active,.onboard-card:active{transform:scale(.985)}
+:focus-visible{transition:none!important}
+.hero::before,.hero::after,.pr::after{animation:none!important}
+.volume-value{background:none;color:var(--cobalt)}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
