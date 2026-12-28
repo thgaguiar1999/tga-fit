@@ -1127,3 +1127,81 @@ input,textarea,select,[contenteditable="true"]{
 .sheet{padding-bottom:calc(16px + var(--kb))}
 .modal-card{max-height:calc(86dvh - var(--kb));
   scroll-padding-top:16px;scroll-padding-bottom:24px}
+
+/* ============================================================
+   DIRETRIZES DE DESIGN 2026-12-28 (prompt do X via Thiago)
+   Regras em DESIGN.md. Escala de raio/espaçamento, cápsula só
+   selo pequeno, sem glow, ícone sem fundo por padrão, estado
+   nunca só pela cor. Clean vence: ajuste, não redesenho.
+   ============================================================ */
+:root{
+  --r-sm:8px; --r-md:12px; --r-lg:16px; --r-xl:24px;
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px;
+  --s-5:24px; --s-6:32px; --s-7:48px;
+}
+/* 1. raios por tamanho, concêntricos; mesmo tipo = mesmo raio */
+.hero,.card,.sheet-card,.modal-card,.onboard-card,.success-card{
+  border-radius:var(--r-xl)}
+.drawer{border-radius:0 var(--r-xl) var(--r-xl) 0}
+.ex-item,.ex,.library-list button,.next-ex-list button,.history-item,
+.install-card,.login-option,.ai-help-item,.chart-empty,.notice,
+.draft-workout,.upload-box,.pair-code-box,.howto,.set-form .set-box,
+.export-preview,.banner{border-radius:var(--r-lg)}
+.metric,.chart-chip{border-radius:var(--r-lg)} /* hero 24 - padding 24/16 */
+.primary,.ghost,.tab,.chip,.video,.bm-part,.search,
+.form input,.login-input,.textarea,.draft-workout input,
+.draft-workout select,.library select,.drawer-item{
+  border-radius:var(--r-md)}
+.day{border-radius:var(--r-md)}
+.mini-day,.set-square{border-radius:var(--r-sm)}
+.pr{border-radius:var(--r-lg)}
+/* cápsula só selo/pill pequeno: .set-pill,.ex-pr,.technique,
+   .install-badge,.bm-chips span,.switch seguem 999px de propósito */
+/* 2. espaçamento na escala; dentro do grupo < entre grupos */
+.card{padding:var(--s-4);margin-top:var(--s-4)}
+.hero{padding:var(--s-5)}
+.sheet-card,.modal-card{padding:var(--s-5)}
+.ex-item{padding:var(--s-3);gap:var(--s-3)}
+.ex{padding:var(--s-3);margin-top:var(--s-3)}
+.metrics{gap:var(--s-2);margin-top:var(--s-4)}
+.metric{padding:var(--s-3)}
+.week,.cal{gap:var(--s-2)}
+.row{gap:var(--s-2);margin-top:var(--s-3)}
+.app{padding-bottom:var(--s-6)}
+/* 3. ícones padronizados; nível de menu por recuo/peso */
+.drawer-ico,.install-ico,.ex-num{
+  width:36px;height:36px;border-radius:var(--r-md);font-size:17px}
+.onboard-icon{width:48px;height:48px;border-radius:var(--r-lg)}
+.drawer-item{padding:var(--s-3);gap:var(--s-3);font-weight:700}
+.drawer-item.active{font-weight:800}
+.drawer-item.active .drawer-label{padding-left:var(--s-1)}
+/* 4. hierarquia: nem tudo negrito; número alinhado */
+.tab,.chip,.ghost{font-weight:700}
+.primary,.video{font-weight:800}
+.card h2{font-weight:800}
+.logline,.pr b{text-align:right;font-variant-numeric:tabular-nums}
+.muted,.meta,.small{font-weight:500}
+/* 5. sem glow/gradiente decorativo; sombra suave */
+.hero::after{display:none}
+.hero{box-shadow:0 12px 32px -20px rgba(8,12,30,.4)}
+.sheet-card,.modal-card{box-shadow:0 16px 40px -20px rgba(0,0,0,.35)}
+.success-card{box-shadow:0 12px 32px -16px rgba(0,0,0,.4)}
+/* nem todo ícone com fundo colorido */
+.drawer-ico,.install-ico{background:transparent;color:var(--muted)}
+.drawer-item.active .drawer-ico{color:var(--cobalt)}
+.onboard-icon{background:var(--cobalt-soft);color:var(--cobalt)}
+/* cartão dentro de cartão: interno sem borda repetida */
+.sheet-card .install-card,.sheet-card .login-option,
+.sheet-card .ai-help-item,.modal-card .install-card,
+.modal-card .login-option,.modal-card .ai-help-item,
+.card .chart-chip{border-color:transparent}
+/* estado nunca só pela cor */
+.tab.active{font-weight:800;text-decoration:underline;
+  text-underline-offset:4px;text-decoration-thickness:2px}
+.chip.active{font-weight:800;box-shadow:inset 0 0 0 2px currentColor}
+.mini-day.done,.cal button.day.done,.day.done{font-weight:900}
+.day.today{outline:2px solid var(--cobalt);outline-offset:1px}
+@media(max-width:430px){
+  .hero{padding:var(--s-5) var(--s-4);border-radius:var(--r-xl)}
+  .card{padding:var(--s-4);border-radius:var(--r-xl)}
+}
