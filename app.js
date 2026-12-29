@@ -502,6 +502,19 @@ function quickExerciseContext(letter,detail){
   return {mode:"exercise",letter,list,ex,setNumber,prescribed,
     complete:list.every(e=>quickExerciseDone(e))};
 }
+// Bolinha arrastável na vertical (Thiago, 2026-12-28): fica onde soltar,
+// posição guardada no aparelho. Topo em fração da altura da tela.
+function quickClampTop(ratio){
+  const r=Number(ratio);
+  return Number.isFinite(r)?Math.min(0.82,Math.max(0.16,r)):0.44;
+}
+function quickLogTopRatio(){
+  try{ return quickClampTop(parseFloat(localStorage.getItem("tga-quick-top"))); }
+  catch(e){ return 0.44; }
+}
+function applyQuickTop(root,ratio){
+  root.style.setProperty("--quick-top",(quickClampTop(ratio)*100)+"%");
+}
 function quickMicSVG(){
   return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>`;
 }
@@ -515,6 +528,7 @@ function paintQuickLog(force){
 ].join("|");
   if(!force&&sig===quickLogSig) return;
   quickLogSig=sig;
+  applyQuickTop(root,quickLogTopRatio());
   root.classList.toggle("open",quickLogOpen);
   const tabBtn=`<button class="quick-log-tab" id="quickLogTab" type="button" aria-expanded="${quickLogOpen}" aria-label="${quickLogOpen?"Fechar registro rápido":"Abrir registro rápido de carga"}">${quickMicSVG()}<span aria-hidden="true">‹</span></button>`;
   if(!quickLogOpen){ root.innerHTML=tabBtn; bindQuickLog(root,ctx); return; }
@@ -698,14 +712,34 @@ function quickStartHold(ctx){
 }
 function bindQuickLog(root,ctx){
   const tabBtn=root.querySelector("#quickLogTab");
-  let startX=null, swiped=false;
-  tabBtn.addEventListener("pointerdown",e=>{ startX=e.clientX; swiped=false; });
+  let startX=null, startY=null, startRatio=0.44, swiped=false, dragging=false, dragRatio=0.44;
+  tabBtn.addEventListener("pointerdown",e=>{
+    startX=e.clientX; startY=e.clientY; swiped=false; dragging=false;
+    startRatio=quickLogTopRatio(); dragRatio=startRatio;
+    try{ tabBtn.setPointerCapture(e.pointerId); }catch(err){}
+  });
   tabBtn.addEventListener("pointermove",e=>{
     if(startX===null||swiped) return;
-    const dx=e.clientX-startX;
+    const dx=e.clientX-startX, dy=e.clientY-startY;
+    // Vertical dominante = arrastar a bolinha; ela fica onde soltar.
+    if(!dragging&&Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)) dragging=true;
+    if(dragging){
+      e.preventDefault();
+      dragRatio=quickClampTop(startRatio+dy/Math.max(1,window.innerHeight||800));
+      applyQuickTop(root,dragRatio);
+      return;
+    }
     if(!quickLogOpen&&dx<-24){ swiped=true; quickLogOpen=true; paintQuickLog(true); }
     else if(quickLogOpen&&dx>24){ swiped=true; quickStopVoice(); quickLogOpen=false; paintQuickLog(true); }
   });
+  const endDrag=()=>{
+    if(!dragging) return;
+    dragging=false; swiped=true; // soltar do arrasto não abre/fecha
+    try{ localStorage.setItem("tga-quick-top",String(dragRatio)); }catch(e){}
+    applyQuickTop(root,dragRatio);
+  };
+  tabBtn.addEventListener("pointerup",endDrag);
+  tabBtn.addEventListener("pointercancel",endDrag);
   tabBtn.addEventListener("click",()=>{
     if(swiped){ swiped=false; return; }
     quickLogOpen=!quickLogOpen; if(!quickLogOpen) quickStopVoice();
@@ -794,7 +828,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair39" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair39" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair40" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair40" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>

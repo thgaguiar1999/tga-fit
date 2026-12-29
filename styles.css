@@ -1287,7 +1287,7 @@ input,textarea,select,[contenteditable="true"]{
    vidro igual ao da barrinha inferior (72% + blur 22 saturate 1.6),
    nome do exercício + microfone + texto, confirmação ✓/✕.
    Some com drawer/modal/registro/onboarding; sobe acima do teclado. */
-.quick-log{position:fixed;z-index:56;right:0;top:44%;transform:translateY(-50%)}
+.quick-log{position:fixed;z-index:56;right:0;top:var(--quick-top,44%);transform:translateY(-50%)}
 .quick-log[hidden]{display:none}
 .quick-log-tab{display:flex;align-items:center;gap:2px;min-height:56px;padding:10px 8px 10px 10px;
   border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-right:0;
@@ -1299,9 +1299,10 @@ input,textarea,select,[contenteditable="true"]{
   touch-action:pan-y;-webkit-tap-highlight-color:transparent}
 .quick-log-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .quick-log-tab span{font-size:16px;font-weight:800;line-height:1}
-.quick-log-tab:active{opacity:1;transform:scale(.97)}
+.quick-log-tab{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.quick-log-tab:active{opacity:1;transform:scale(.97);cursor:grabbing}
 .quick-log.open .quick-log-tab{opacity:0;pointer-events:none;transform:translateX(12px)}
-.quick-log-panel{position:fixed;right:12px;top:44%;transform:translateY(-50%);
+.quick-log-panel{position:fixed;right:12px;top:var(--quick-top,44%);transform:translateY(-50%);
   width:min(324px,calc(100vw - 24px));padding:var(--s-4);border-radius:var(--r-xl);
   background:color-mix(in srgb,var(--surface) 72%,transparent);color:var(--ink);
   -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
