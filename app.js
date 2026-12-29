@@ -55,10 +55,30 @@ function keyboardInset(){
   if(!vv) return 0;
   return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
 }
+function syncVisualViewport(){
+  const vv=window.visualViewport;
+  const top=vv?Math.max(0,Math.round(vv.offsetTop)):0;
+  const height=vv?Math.max(0,Math.round(vv.height)):(window.innerHeight||0);
+  document.documentElement.style.setProperty("--vv-top", top+"px");
+  document.documentElement.style.setProperty("--vv-height", height+"px");
+  return {top,height};
+}
+function isQuickInput(el){ return !!el && el.id==="quickLogInput"; }
 function syncKeyboardInset(){
+  const vv=syncVisualViewport();
   const kb=isEditableField(document.activeElement) ? keyboardInset() : 0;
   document.documentElement.style.setProperty("--kb", kb+"px");
-  if(document.body&&document.body.classList) document.body.classList.toggle("kb-open", kb>0);
+  if(document.body&&document.body.classList){
+    const typing=isQuickInput(document.activeElement);
+    document.body.classList.toggle("kb-open", kb>0);
+    document.body.classList.toggle("quick-typing", typing);
+    // Área visível curta (landscape/teclado grande): painel compacto
+    // e rolado até o campo, senão OK nasce abaixo da dobra interna.
+    const short=typing&&vv.height>0&&vv.height<440;
+    document.body.classList.toggle("quick-kb-short", short);
+    if(short){ const panel=document.querySelector(".quick-log-panel");
+      if(panel) panel.scrollTop=panel.scrollHeight; }
+  }
   return kb;
 }
 let kbTimers=[];
@@ -66,6 +86,10 @@ function clearKbTimers(){ kbTimers.forEach(clearTimeout); kbTimers=[]; }
 function scrollFieldIntoView(el){
   if(!el || !el.isConnected || document.activeElement!==el) return;
   syncKeyboardInset();
+  // Campo da bolinha vive num painel fixo ancorado no visualViewport:
+  // rolar a página no iPhone desloca a área visível e joga o painel
+  // para trás do teclado (print Thiago 2026-12-28 23:23). Nunca rola.
+  if(isQuickInput(el)) return;
   const vv=window.visualViewport;
   const viewTop=vv ? vv.offsetTop : 0;
   const viewBottom=viewTop + (vv ? vv.height : window.innerHeight);
@@ -94,18 +118,24 @@ function scheduleFieldVisible(el){
   [60,320,650].forEach(ms=>kbTimers.push(setTimeout(()=>scrollFieldIntoView(el),ms)));
 }
 document.addEventListener("focusin",e=>{
-  if(isEditableField(e.target)) scheduleFieldVisible(e.target);
+  if(!isEditableField(e.target)) return;
+  syncKeyboardInset();
+  if(!isQuickInput(e.target)) scheduleFieldVisible(e.target);
 });
 document.addEventListener("focusout",e=>{
   if(!isEditableField(e.target)) return;
   clearKbTimers();
-  setTimeout(()=>{ if(!isEditableField(document.activeElement)) syncKeyboardInset(); },80);
+  setTimeout(()=>syncKeyboardInset(),80);
 });
 if(window.visualViewport){
+  // resize = teclado abrindo/fechando; scroll = iPhone deslocando a
+  // área visível. Os dois atualizam a âncora do painel da bolinha.
   window.visualViewport.addEventListener("resize",()=>{
     syncKeyboardInset();
-    if(isEditableField(document.activeElement)) scheduleFieldVisible(document.activeElement);
+    if(isEditableField(document.activeElement)&&!isQuickInput(document.activeElement))
+      scheduleFieldVisible(document.activeElement);
   });
+  window.visualViewport.addEventListener("scroll",()=>syncKeyboardInset());
 }
 const MUTANT='<svg class="mutant" viewBox="0 0 120 110" aria-hidden="true" focusable="false"><path d="M28 38 L14 14 L40 26 Z" fill="#2f5bff"/><path d="M92 38 L106 14 L80 26 Z" fill="#2f5bff"/><rect x="24" y="30" width="72" height="62" rx="24" fill="#2f5bff"/><circle cx="44" cy="56" r="6" fill="#0b0e14"/><circle cx="76" cy="56" r="6" fill="#0b0e14"/><path d="M40 76 Q60 88 80 76 L74 76 L69 84 L63 76 L57 84 L51 76 L46 84 Z" fill="#0b0e14"/></svg>';
 const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
@@ -973,9 +1003,10 @@ function bindQuickLog(root,ctx){
       quickLogText=quickInput.value;
       quickInput.classList.toggle("has-text",!!quickInput.value.trim());
     });
-    // Ao clicar, campo visível acima do teclado: kb-open ancora o painel
-    // em bottom:var(--kb) e a rolagem global confere em etapas (iPhone).
-    quickInput.addEventListener("focus",()=>{ syncKeyboardInset(); scheduleFieldVisible(quickInput); });
+    // Ao clicar, painel ancorado no fundo da área visível
+    // (visualViewport), acima do teclado, SEM rolar a página.
+    quickInput.addEventListener("focus",()=>syncKeyboardInset());
+    quickInput.addEventListener("blur",()=>setTimeout(()=>syncKeyboardInset(),80));
     quickInput.addEventListener("keydown",e=>{
       if(e.key==="Enter"){ e.preventDefault(); quickSubmitText(); }
     });
@@ -1004,6 +1035,7 @@ function bindQuickLog(root,ctx){
     quickStopVoice(); quickLogPending=null;
     quickLogStatus="Declinado. Corrija no campo e toque OK, ou segure o microfone e fale de novo.";
     paintQuickLog(true);
+    const inp=$("#quickLogInput"); if(inp){ inp.focus(); inp.select(); }
   });
   root.querySelector("#quickLogYes")?.addEventListener("click",async()=>{
     if(quickLogSaving||busy||!quickLogPending) return;
@@ -1038,7 +1070,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair44" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair44" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair45" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair45" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -2183,9 +2215,9 @@ function reviewHTML(manual=false){
    ${w.exercises.map((ex,ei)=>`<div class="draft-ex">
      <input maxlength="110" data-ex="${wi}:${ei}:name" value="${esc(ex.name)}" placeholder="Exercício" aria-label="Nome do exercício">
      <p class="small muted">${videoForExercise(ex.name)?"Vídeo de execução reconhecido ✓":"Sem vídeo cadastrado para este exercício."}</p><div class="draft-fields">
-      <input maxlength="60" data-ex="${wi}:${ei}:sets_reps" value="${esc(ex.sets_reps)}" placeholder="Séries x reps">
-      <input maxlength="30" data-ex="${wi}:${ei}:rest" value="${esc(ex.rest)}" placeholder="Descanso">
-      <input maxlength="90" data-ex="${wi}:${ei}:technique" value="${esc(ex.technique)}" placeholder="Técnica">
+      <input maxlength="60" data-ex="${wi}:${ei}:sets_reps" value="${esc(ex.sets_reps)}" placeholder="Séries x reps" aria-label="Séries e repetições">
+      <input maxlength="30" data-ex="${wi}:${ei}:rest" value="${esc(ex.rest)}" placeholder="Descanso" aria-label="Descanso">
+      <input maxlength="90" data-ex="${wi}:${ei}:technique" value="${esc(ex.technique)}" placeholder="Técnica" aria-label="Técnica">
      </div><button class="icon-btn" data-remove-ex="${wi}:${ei}" type="button" aria-label="Remover exercício">×</button>
    </div>`).join("")||`<p class="small muted">Nenhum exercício ainda.</p>`}
    <button class="ghost" data-add-ex="${wi}" type="button">+ Exercício em branco</button>
@@ -2437,7 +2469,7 @@ function calendarHTML(){
   for(let day=1;day<=daysInMonth;day++){
     const iso=isoOf(new Date(calCursor.y,calCursor.m,day));
     const done=logs.some(l=>l.date===iso), prot=PROTECTED.has(iso)&&!done;
-    cells+=`<button class="day ${done?"done":""} ${done&&isRecordWeek(iso)?"record-week":""} ${prot?"protected":""} ${iso===todayISO()?"today":""} ${iso===selectedDay?"selected":""}" style="animation-delay:${Math.min((startOffset+day)*11,360)}ms" data-day="${iso}" type="button" title="${fmtDate(iso)}">${prot?"☾":day}</button>`;
+    cells+=`<button class="day ${done?"done":""} ${done&&isRecordWeek(iso)?"record-week":""} ${prot?"protected":""} ${iso===todayISO()?"today":""} ${iso===selectedDay?"selected":""}" style="animation-delay:${Math.min((startOffset+day)*11,360)}ms" data-day="${iso}" type="button" title="${fmtDate(iso)}" aria-label="${fmtDate(iso)}${done?", treinado":prot?", descanso protegido":""}">${prot?"☾":day}</button>`;
   }
   let detail="";
   if(selectedDay){
@@ -2458,7 +2490,7 @@ function calendarHTML(){
       detail=`<p class="small muted">${fmtDate(selectedDay)}: ${PROTECTED.has(selectedDay)?"descanso de Natal protegido — sem cobrança.":"nenhum treino registrado."}</p>`;
     }
   }
-  return `<div class="card"><div class="cal-head"><button class="ghost" id="calPrev" type="button">‹</button><h2 style="margin:0;text-transform:capitalize">${esc(monthName)}</h2><button class="ghost" id="calNext" type="button">›</button></div>
+  return `<div class="card"><div class="cal-head"><button class="ghost" id="calPrev" type="button" aria-label="Mês anterior">‹</button><h2 style="margin:0;text-transform:capitalize">${esc(monthName)}</h2><button class="ghost" id="calNext" type="button" aria-label="Próximo mês">›</button></div>
   <div class="cal">${cells}</div>
   <p class="small muted">☾ Descanso de Natal protegido (25–27/12). Toque num dia para ver o resumo.</p>${detail}</div>`;
 }

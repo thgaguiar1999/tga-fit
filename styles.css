@@ -478,11 +478,11 @@ h1,h2,h3{text-wrap:balance}
 button,a.video,summary,.technique{min-height:40px}
 .ghost,.primary,.chip,.video{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding-block:10px}
 .back{min-height:44px;display:inline-flex;align-items:center;padding:6px 10px 6px 0}
-.icon-btn{width:40px;height:40px;flex:0 0 auto;display:grid;place-items:center}
-.technique{display:inline-flex;align-items:center;padding:8px 13px;min-height:40px}
+.icon-btn{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center}
+.technique{display:inline-flex;align-items:center;padding:8px 13px;min-height:44px}
 summary{min-height:44px;align-items:center}
-.mini-day{min-height:40px}
-.mini-cal-open{min-height:40px;padding:8px 6px}
+.mini-day{min-height:44px}
+.mini-cal-open{min-height:44px;padding:8px 6px}
 .cal button.day{min-height:44px}
 .next-ex-list button{min-height:46px}
 .library-list button{min-height:52px}
@@ -1120,7 +1120,7 @@ button:active,.file-card:active{transform:scale(.97);transition-duration:100ms}
    extra no fim da página e empurra o modal para cima, senão
    campo no fim da tela não tem para onde rolar.
    ============================================================ */
-:root{--kb:0px}
+:root{--kb:0px;--vv-top:0px;--vv-height:100dvh}
 body{padding-bottom:var(--kb)}
 input,textarea,select,[contenteditable="true"]{
   scroll-margin-top:96px;scroll-margin-bottom:24px}
@@ -1287,7 +1287,9 @@ input,textarea,select,[contenteditable="true"]{
    vidro igual ao da barrinha inferior (72% + blur 22 saturate 1.6),
    nome do exercício + microfone + texto, confirmação ✓/✕.
    Some com drawer/modal/registro/onboarding; sobe acima do teclado. */
-.quick-log{position:fixed;z-index:56;right:0;top:var(--quick-top,44%);transform:translateY(-50%)}
+/* SEM transform aqui: transform no pai vira containing block e o
+   painel fixed deixa de ser da tela (sumia atrás do teclado). */
+.quick-log{position:fixed;z-index:56;right:0;top:var(--quick-top,44%)}
 .quick-log[hidden]{display:none}
 .quick-log-tab{display:flex;align-items:center;gap:2px;min-height:56px;padding:10px 8px 10px 10px;
   border:1px solid color-mix(in srgb,var(--line) 75%,transparent);border-right:0;
@@ -1300,8 +1302,9 @@ input,textarea,select,[contenteditable="true"]{
 .quick-log-tab svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .quick-log-tab span{font-size:16px;font-weight:800;line-height:1}
 .quick-log-tab{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.quick-log-tab:active{opacity:1;transform:scale(.97);cursor:grabbing}
-.quick-log.open .quick-log-tab{opacity:0;pointer-events:none;transform:translateX(12px)}
+.quick-log-tab{transform:translateY(-50%)}
+.quick-log-tab:active{opacity:1;transform:translateY(-50%) scale(.97);cursor:grabbing}
+.quick-log.open .quick-log-tab{opacity:0;pointer-events:none;transform:translate(12px,-50%)}
 .quick-log-panel{position:fixed;right:12px;top:var(--quick-top,44%);transform:translateY(-50%);
   width:min(324px,calc(100vw - 24px));padding:var(--s-4);border-radius:var(--r-xl);
   background:color-mix(in srgb,var(--surface) 72%,transparent);color:var(--ink);
@@ -1310,17 +1313,21 @@ input,textarea,select,[contenteditable="true"]{
   box-shadow:0 22px 52px -20px rgba(0,0,0,.5);
   animation:quick-log-in 280ms var(--ease-enter) both}
 @keyframes quick-log-in{from{opacity:0;transform:translate(18px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
-body.kb-open .quick-log-panel{top:auto;transform:none;
-  bottom:calc(var(--kb) + 12px + env(safe-area-inset-bottom,0px));
-  max-height:calc(100dvh - var(--kb) - 24px);overflow-y:auto;overscroll-behavior:contain;
+/* Digitando na bolinha: painel colado no fundo da ÁREA VISÍVEL
+   (visualViewport via --vv-top/--vv-height), acima do teclado do
+   iPhone mesmo quando ele desloca a área visível. */
+body.quick-typing .quick-log-panel,body.kb-open .quick-log-panel{
+  top:calc(var(--vv-top) + var(--vv-height) - 12px);bottom:auto;
+  transform:translateY(-100%);
+  max-height:max(160px,calc(var(--vv-height) - 24px));overflow-y:auto;overscroll-behavior:contain;
   animation:quick-log-in-kb 280ms var(--ease-enter) both}
-@keyframes quick-log-in-kb{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@keyframes quick-log-in-kb{from{opacity:0;transform:translateY(calc(-100% + 14px))}to{opacity:1;transform:translateY(-100%)}}
 .quick-log-head{display:flex;align-items:flex-start;gap:8px}
 .quick-log-head>div{flex:1;min-width:0}
 .quick-log-kicker{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--cobalt)}
 .quick-log-title{display:block;font-size:18px;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
 .quick-log-sub{color:var(--muted);font-size:13px;line-height:1.45;margin:6px 0 0}
-.quick-log-x,.quick-log-next{flex:0 0 36px;width:36px;height:36px;border:0;border-radius:var(--r-md);
+.quick-log-x,.quick-log-next{flex:0 0 44px;width:44px;height:44px;border:0;border-radius:var(--r-md);
   background:none;color:var(--muted);font-size:20px;line-height:1}
 .quick-log-next{font-size:24px;color:var(--cobalt);font-weight:800}
 .quick-log-form{display:flex;gap:8px;margin-top:var(--s-4);align-items:stretch}
@@ -1373,7 +1380,7 @@ body.kb-open .quick-log-panel{top:auto;transform:none;
 .quick-log-yes:active,.quick-log-no:active{transform:scale(.97)}
 .quick-mini-tabs{display:flex;gap:4px;margin-top:12px;padding:4px;border-radius:var(--r-md);
   background:color-mix(in srgb,var(--bg) 55%,transparent);border:1px solid var(--line)}
-.quick-mini-tab{position:relative;flex:1;min-height:36px;border:0;border-radius:var(--r-sm);
+.quick-mini-tab{position:relative;flex:1;min-height:44px;border:0;border-radius:var(--r-sm);
   background:none;color:var(--muted);font-weight:800;font-size:14px;
   transition:background 200ms var(--ease-premium),color 200ms}
 .quick-mini-tab.active{background:#1763ff;color:#fff}
@@ -1384,7 +1391,7 @@ body.kb-open .quick-log-panel{top:auto;transform:none;
 @keyframes quick-ex-in{from{opacity:0;transform:translateX(10px)}to{opacity:1;transform:none}}
 .quick-ex-mid{flex:1;min-width:0;text-align:center}
 .quick-ex-mid .quick-log-title{margin-top:0}
-.quick-ex-arrow{flex:0 0 36px;width:36px;height:48px;border:1px solid var(--line);
+.quick-ex-arrow{flex:0 0 44px;width:44px;height:52px;border:1px solid var(--line);
   border-radius:var(--r-md);background:var(--cobalt-soft);color:var(--cobalt);
   font-size:24px;font-weight:800;line-height:1;display:grid;place-items:center;
   transition:transform 160ms var(--ease-premium),background 200ms}
@@ -1402,3 +1409,7 @@ body:has(.register-slot form) .quick-log{
 @media (prefers-reduced-motion:reduce){
   .quick-log-panel,.quick-log-tab,.quick-log-mic.listening,.quick-voice-pop,.quick-voice-dot.live,.quick-ex-nav,.quick-ex-arrow,.quick-mini-tab{animation:none!important;transition:none!important}
 }
+
+/* UX pair45 (stress site inteiro): área visível curta compacta o
+   painel da bolinha (mini-abas/status somem, campo+OK visíveis). */
+body.quick-kb-short .quick-mini-tabs,body.quick-kb-short .quick-log-status{display:none}

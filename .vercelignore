@@ -2,3 +2,6 @@
 # mas schema/exemplo não precisam ficar expostos no site).
 supabase/
 *.example
+tests/
+previews/
+preparado-transcricao/
