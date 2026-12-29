@@ -393,10 +393,12 @@ function bindBottomNav(){
 // outro. Não é o Muse: é registro direto no app, sem sair da tela.
 let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="", quickLogPick="";
 let quickLogListening=false, quickLogSaving=false;
-// Uma única instância de reconhecimento reutilizada entre séries: criar
-// uma nova a cada série fazia a 2ª não aceitar áudio no iPhone (a sessão
-// anterior ainda não tinha encerrado). Se estiver ocupada, a próxima
-// gravação entra na fila e começa no onend da anterior.
+// Instância NOVA de reconhecimento a cada segurar (Thiago, 2026-12-28,
+// print série 3 "Gravação cancelada"): reutilizar a mesma instância e
+// abortar ao finalizar envenenava a sessão seguinte no Safari/iPhone —
+// a 2ª/3ª série recebia erro "aborted". Se a sessão anterior ainda está
+// encerrando, a próxima entra na fila e começa no onend dela (ou após
+// 900ms, com instância nova; handlers velhos são ignorados por sessão).
 let quickRecognition=null, quickRecognitionBusy=false, quickRecognitionQueued=null;
 let quickVoice=null; // segurar-para-falar: estado da gravação (Thiago, 2026-12-28)
 const QUICK_NUM_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500};
@@ -587,12 +589,16 @@ function quickSetStatus(msg){
 function quickVoiceCleanup(){
   if(!quickVoice) return;
   clearInterval(quickVoice.tick); clearInterval(quickVoice.waveTick); clearTimeout(quickVoice.finishTimer);
+  clearTimeout(quickVoice.restartTimer); clearTimeout(quickVoice.queueTimer);
   quickVoice=null; quickLogListening=false;
   const pop=$("#quickVoicePop"); if(pop) pop.hidden=true;
   const mic=$("#quickLogMic"); if(mic){ mic.classList.remove("listening"); mic.setAttribute("aria-pressed","false"); }
 }
 function quickStopVoice(){
+  // Cancelamento explícito (fechar/declinar/salvar): único lugar com
+  // abort(). A instância é descartada; nunca reutilizada na próxima série.
   quickRecognitionQueued=null;
+  if(quickVoice) quickVoice.userCancelled=true;
   if(quickRecognition&&quickRecognitionBusy){ try{quickRecognition.abort()}catch(e){} }
   quickVoiceCleanup();
 }
@@ -601,16 +607,17 @@ function quickVoiceErrorMessage(code,audioStarted){
     return "Microfone sem permissão para reconhecer voz. No iPhone: Ajustes > Safari > Microfone (Permitir) e Ajustes > Geral > Teclado > Ativar Ditado. Segure e fale de novo.";
   if(code==="audio-capture") return "O iPhone não entregou o áudio do microfone. Feche outros apps que usam o microfone e tente de novo, ou fale de novo.";
   if(code==="network") return "Reconhecimento de voz sem rede agora. Tente de novo ou fale de novo.";
-  if(code==="no-speech") return "Não ouvi nada. Segure o microfone, fale a carga perto do aparelho e só então solte.";
-  if(code==="aborted") return "Gravação cancelada. Segure o microfone para falar de novo.";
+  if(code==="no-speech"||code==="aborted") return "Não ouvi nada dessa vez. Segure o microfone, fale a carga perto do aparelho e só então solte.";
   if(audioStarted) return "O microfone abriu, mas o iPhone não devolveu texto (limite do reconhecimento no app da tela principal). Confira Ajustes > Geral > Teclado > Ativar Ditado, tente pelo Safari, ou fale de novo.";
   return "Não consegui ouvir agora. Segure o microfone para tentar de novo ou fale de novo.";
 }
 function quickVoiceFinalize(){
   const v=quickVoice; if(!v||v.done) return; v.done=true;
   const transcript=(v.transcript||"").trim(), ctx=v.ctx, code=v.error, audioStarted=v.audioStarted;
-  // Libera a sessão para a próxima série aceitar áudio de novo.
-  if(quickRecognition&&quickRecognitionBusy){ try{quickRecognition.abort()}catch(e){} }
+  // SEM abort() aqui: abortar a sessão que acabou de entregar o texto
+  // fazia a próxima série nascer "cancelada" no iPhone. Só stop() se
+  // ainda estiver aberta; a instância é descartada de qualquer jeito.
+  if(v.rec&&!v.ended){ try{v.rec.stop()}catch(e){} }
   quickVoiceCleanup();
   const parsed=transcript?parseQuickLoad(transcript):null;
   if(parsed&&parsed.load>0&&parsed.load<=2000){
@@ -631,39 +638,69 @@ function quickVoiceRelease(){
     if(quickRecognitionQueued===v) quickRecognitionQueued=null;
     v.error=v.error||"no-speech"; v.finishTimer=setTimeout(quickVoiceFinalize,50); return;
   }
-  if(quickRecognition){ try{quickRecognition.stop()}catch(e){} }
+  if(v.rec&&!v.ended){ try{v.rec.stop()}catch(e){} }
   // iPhone às vezes entrega o texto final depois do stop; espera um pouco
   v.finishTimer=setTimeout(quickVoiceFinalize,1600);
 }
 function quickRecognitionStart(v){
-  const rec=quickRecognition; if(!rec) return;
-  v.started=true; quickRecognitionBusy=true;
-  rec.onaudiostart=()=>{ if(quickVoice!==v) return; v.audioStarted=true; const d=$("#quickVoiceDot"); if(d) d.classList.add("live"); };
-  rec.onspeechstart=()=>{ if(quickVoice===v) v.speaking=true; };
-  rec.onspeechend=()=>{ if(quickVoice===v) v.speaking=false; };
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){ v.error="audio-capture"; quickVoiceFinalize(); return; }
+  // Instância nova a cada sessão: no Safari, reusar a anterior (ainda
+  // mais após abort) devolve "aborted" para a série seguinte.
+  const rec=new SR();
+  v.rec=rec; v.started=true; v.ended=false; v.sessionError="";
+  quickRecognition=rec; quickRecognitionBusy=true;
+  quickRecognition.lang="pt-BR"; quickRecognition.interimResults=true;
+  quickRecognition.continuous=true; quickRecognition.maxAlternatives=1;
+  rec.onaudiostart=()=>{ if(quickVoice!==v||v.rec!==rec) return; v.audioStarted=true; const d=$("#quickVoiceDot"); if(d) d.classList.add("live"); };
+  rec.onspeechstart=()=>{ if(quickVoice===v&&v.rec===rec) v.speaking=true; };
+  rec.onspeechend=()=>{ if(quickVoice===v&&v.rec===rec) v.speaking=false; };
   rec.onresult=ev=>{
-    if(quickVoice!==v) return;
-    let transcript="";
-    for(const r of ev.results) transcript+=r[0].transcript;
-    v.transcript=transcript; v.speaking=true;
+    if(quickVoice!==v||v.rec!==rec) return;
+    let session="";
+    for(const r of ev.results) session+=r[0].transcript;
+    v.transcript=((v.baseTranscript||"")+" "+session).trim(); v.speaking=true;
     const shown=$("#quickLogRecognized");
-    if(shown&&transcript.trim()){ shown.textContent="“"+transcript.trim()+"”"; shown.classList.add("has-text"); }
-    const text=$("#quickVoiceText"); if(text&&transcript.trim()) text.textContent="“"+transcript.trim()+"”";
+    if(shown&&v.transcript){ shown.textContent="“"+v.transcript+"”"; shown.classList.add("has-text"); }
+    const text=$("#quickVoiceText"); if(text&&v.transcript) text.textContent="“"+v.transcript+"”";
   };
-  rec.onerror=ev=>{ if(quickVoice!==v) return; v.error=ev.error||""; if(v.released) quickVoiceFinalize(); };
+  rec.onerror=ev=>{
+    if(quickVoice!==v||v.rec!==rec) return;
+    const code=ev.error||"";
+    // "aborted"/"no-speech" enquanto segura não é cancelamento do
+    // usuário: é o Safari encerrando a sessão. Não grava como erro
+    // final; o onend reinicia sozinho enquanto o dedo estiver no mic.
+    if(code==="aborted"||code==="no-speech"){ v.sessionError=code; return; }
+    v.error=code;
+  };
   rec.onend=()=>{
-    quickRecognitionBusy=false;
+    v.ended=true;
+    if(quickRecognition===rec) quickRecognitionBusy=false;
     const queued=quickRecognitionQueued; quickRecognitionQueued=null;
-    if(quickVoice===v&&v.released&&!v.done) quickVoiceFinalize();
-    // Próxima série segurando o mic: começa assim que a anterior libera.
-    if(queued&&quickVoice===queued&&!queued.released&&!queued.done) quickRecognitionStart(queued);
+    if(queued&&queued!==v&&quickVoice===queued&&!queued.released&&!queued.done){
+      clearTimeout(queued.queueTimer); quickRecognitionStart(queued); return;
+    }
+    if(quickVoice!==v||v.done) return;
+    if(v.released||v.userCancelled||v.error){ quickVoiceFinalize(); return; }
+    // Safari ignora continuous e encerra sozinho (pausa/aborted): se a
+    // pessoa ainda está segurando, reabre com instância nova sem ela
+    // perceber — nada de "cancelada" no meio das séries.
+    if(v.restarts<6&&Date.now()-v.startedAt<20000){
+      v.restarts+=1; v.baseTranscript=v.transcript||"";
+      v.restartTimer=setTimeout(()=>{
+        if(quickVoice===v&&!v.released&&!v.done&&!v.userCancelled) quickRecognitionStart(v);
+      },250);
+    }else{ v.error=v.error||v.sessionError||"no-speech"; quickVoiceFinalize(); }
   };
   try{ rec.start(); }
   catch(e){
-    quickRecognitionBusy=false;
+    v.ended=true;
+    if(quickRecognition===rec) quickRecognitionBusy=false;
     if(quickVoice===v&&!v.released&&v.startRetries<3){
-      v.startRetries+=1; quickRecognitionQueued=v;
-      setTimeout(()=>{ if(quickRecognitionQueued===v&&quickVoice===v&&!v.released&&!quickRecognitionBusy){ quickRecognitionQueued=null; quickRecognitionStart(v); } },350);
+      v.startRetries+=1;
+      v.restartTimer=setTimeout(()=>{
+        if(quickVoice===v&&!v.released&&!v.done) quickRecognitionStart(v);
+      },350);
     }else if(quickVoice===v){ v.error="audio-capture"; quickVoiceFinalize(); }
   }
 }
@@ -672,13 +709,9 @@ function quickStartHold(ctx){
   if(quickVoice) quickVoiceCleanup(); // estado velho nunca trava a próxima série
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   if(!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari e fale de novo."); return; }
-  if(!quickRecognition){
-    quickRecognition=new SR();
-    quickRecognition.lang="pt-BR"; quickRecognition.interimResults=true;
-    quickRecognition.continuous=true; quickRecognition.maxAlternatives=1;
-  }
-  const v=quickVoice={ctx,transcript:"",error:"",audioStarted:false,speaking:false,released:false,done:false,
-    started:false,startRetries:0,startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null};
+  const v=quickVoice={ctx,transcript:"",baseTranscript:"",error:"",sessionError:"",audioStarted:false,speaking:false,
+    released:false,done:false,started:false,ended:false,userCancelled:false,rec:null,restarts:0,
+    startRetries:0,startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null,restartTimer:null,queueTimer:null};
   quickLogListening=true;
   // SEM paintQuickLog aqui: re-renderizar destruiria o botão sob o dedo
   // e mataria o segurar (pointer capture) no meio da gravação.
@@ -704,10 +737,17 @@ function quickStartHold(ctx){
     if(s>=20) quickVoiceRelease(); // teto de segurança da gravação
   },250);
   if(quickRecognitionBusy){
-    // Sessão anterior ainda encerrando (ex.: 2ª série logo após a 1ª):
-    // aborta para liberar e entra na fila; onend inicia esta gravação.
+    // Sessão anterior ainda encerrando (ex.: série seguinte logo após
+    // confirmar): pede stop (nunca abort) e entra na fila; o onend
+    // dela inicia esta. Se o onend não vier em 900ms, começa mesmo
+    // assim com instância nova — handlers velhos são ignorados.
     quickRecognitionQueued=v;
-    try{ quickRecognition.abort(); }catch(e){}
+    if(quickRecognition){ try{ quickRecognition.stop(); }catch(e){} }
+    v.queueTimer=setTimeout(()=>{
+      if(quickRecognitionQueued===v&&quickVoice===v&&!v.released&&!v.done){
+        quickRecognitionQueued=null; quickRecognitionStart(v);
+      }
+    },900);
   }else quickRecognitionStart(v);
 }
 function bindQuickLog(root,ctx){
@@ -778,10 +818,9 @@ function bindQuickLog(root,ctx){
       quickStartHold(ctx);
     });
     micBtn.addEventListener("pointerup",e=>{ e.preventDefault(); quickVoiceRelease(); });
-    micBtn.addEventListener("pointercancel",()=>{
-      if(quickVoice){ quickVoice.error="aborted"; quickStopVoice(); paintQuickLog(true);
-        quickSetStatus(quickVoiceErrorMessage("aborted",false)); }
-    });
+    // pointercancel no iPhone (gesto do sistema, dedo escorregou) não
+    // é cancelamento: trata como soltar e usa o que já foi ouvido.
+    micBtn.addEventListener("pointercancel",e=>{ e.preventDefault(); quickVoiceRelease(); });
     micBtn.addEventListener("contextmenu",e=>e.preventDefault());
     micBtn.addEventListener("keydown",e=>{
       if((e.key===" "||e.key==="Enter")&&!e.repeat){ e.preventDefault(); quickStartHold(ctx); }
@@ -828,7 +867,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair40" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair40" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair41" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair41" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
