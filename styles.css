@@ -1120,7 +1120,7 @@ button:active,.file-card:active{transform:scale(.97);transition-duration:100ms}
    extra no fim da página e empurra o modal para cima, senão
    campo no fim da tela não tem para onde rolar.
    ============================================================ */
-:root{--kb:0px;--vv-top:0px;--vv-height:100dvh}
+:root{--kb:0px;--vv-top:0px;--vv-height:100dvh;--safe-top:env(safe-area-inset-top,0px)}
 body{padding-bottom:var(--kb)}
 input,textarea,select,[contenteditable="true"]{
   scroll-margin-top:96px;scroll-margin-bottom:24px}
@@ -1305,24 +1305,27 @@ input,textarea,select,[contenteditable="true"]{
 .quick-log-tab{transform:translateY(-50%)}
 .quick-log-tab:active{opacity:1;transform:translateY(-50%) scale(.97);cursor:grabbing}
 .quick-log.open .quick-log-tab{opacity:0;pointer-events:none;transform:translate(12px,-50%)}
-.quick-log-panel{position:fixed;right:12px;top:var(--quick-top,44%);transform:translateY(-50%);
+.quick-log-panel{position:fixed;right:12px;top:12px;
   width:min(324px,calc(100vw - 24px));padding:var(--s-4);border-radius:var(--r-xl);
+  max-height:calc(min(100dvh,var(--vv-height)) - 24px);overflow-y:auto;overscroll-behavior:contain;
   background:color-mix(in srgb,var(--surface) 72%,transparent);color:var(--ink);
   -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
   border:1px solid color-mix(in srgb,var(--line) 75%,transparent);
   box-shadow:0 22px 52px -20px rgba(0,0,0,.5);
   animation:quick-log-in 280ms var(--ease-enter) both}
-@keyframes quick-log-in{from{opacity:0;transform:translate(18px,-50%)}to{opacity:1;transform:translate(0,-50%)}}
+@keyframes quick-log-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:translateX(0)}}
 /* Digitando na bolinha: painel colado no fundo da ÁREA VISÍVEL
    (visualViewport via --vv-top/--vv-height), acima do teclado do
    iPhone mesmo quando ele desloca a área visível. */
 body.quick-typing .quick-log-panel,body.kb-open .quick-log-panel{
   top:calc(var(--vv-top) + var(--vv-height) - 12px);bottom:auto;
   transform:translateY(-100%);
-  max-height:max(160px,calc(var(--vv-height) - 24px));overflow-y:auto;overscroll-behavior:contain;
+  max-height:calc(var(--vv-height) - 24px);overflow-y:auto;overscroll-behavior:contain;
   animation:quick-log-in-kb 280ms var(--ease-enter) both}
 @keyframes quick-log-in-kb{from{opacity:0;transform:translateY(calc(-100% + 14px))}to{opacity:1;transform:translateY(-100%)}}
-.quick-log-head{display:flex;align-items:flex-start;gap:8px}
+.quick-log-head{display:flex;align-items:flex-start;gap:8px;position:sticky;top:calc(-1 * var(--s-4));
+  z-index:2;padding-top:var(--s-4);margin-top:calc(-1 * var(--s-4));
+  background:color-mix(in srgb,var(--surface) 88%,transparent)}
 .quick-log-head>div{flex:1;min-width:0}
 .quick-log-kicker{font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--cobalt)}
 .quick-log-title{display:block;font-size:18px;line-height:1.25;margin-top:3px;overflow-wrap:anywhere}
@@ -1338,12 +1341,12 @@ body.quick-typing .quick-log-panel,body.kb-open .quick-log-panel{
 .quick-log-mic.listening{background:#e5484d;border-color:#e5484d;color:#fff;animation:quick-mic-pulse 1.1s ease-in-out infinite}
 /* Popup de gravação tipo WhatsApp (Thiago, 2026-12-28): bolinha
    vermelha + ondas sonoras acima do painel enquanto segura o mic. */
-.quick-voice-pop{position:absolute;right:0;bottom:calc(100% + 12px);width:100%;
+.quick-voice-pop{position:fixed;z-index:57;right:12px;top:12px;width:min(324px,calc(100vw - 24px));
   display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px;border-radius:var(--r-xl);
   background:color-mix(in srgb,var(--surface) 72%,transparent);color:var(--ink);
   -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
   border:1px solid color-mix(in srgb,var(--line) 75%,transparent);
-  box-shadow:0 22px 52px -20px rgba(0,0,0,.5);animation:quick-log-in-kb 240ms var(--ease-enter) both}
+  box-shadow:0 22px 52px -20px rgba(0,0,0,.5);animation:quick-log-in 240ms var(--ease-enter) both}
 .quick-voice-pop[hidden]{display:none}
 .quick-voice-dot{flex:0 0 12px;width:12px;height:12px;border-radius:50%;background:#8a93a6}
 .quick-voice-dot.live{background:#ff3b30;animation:quick-voice-blink 1s ease-in-out infinite}

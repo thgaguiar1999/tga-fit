@@ -79,6 +79,7 @@ function syncKeyboardInset(){
     if(short){ const panel=document.querySelector(".quick-log-panel");
       if(panel) panel.scrollTop=panel.scrollHeight; }
   }
+  if(typeof clampQuickPanel==="function") clampQuickPanel();
   return kb;
 }
 let kbTimers=[];
@@ -136,6 +137,7 @@ if(window.visualViewport){
       scheduleFieldVisible(document.activeElement);
   });
   window.visualViewport.addEventListener("scroll",()=>syncKeyboardInset());
+window.addEventListener("resize",()=>syncKeyboardInset());
 }
 const MUTANT='<svg class="mutant" viewBox="0 0 120 110" aria-hidden="true" focusable="false"><path d="M28 38 L14 14 L40 26 Z" fill="#2f5bff"/><path d="M92 38 L106 14 L80 26 Z" fill="#2f5bff"/><rect x="24" y="30" width="72" height="62" rx="24" fill="#2f5bff"/><circle cx="44" cy="56" r="6" fill="#0b0e14"/><circle cx="76" cy="56" r="6" fill="#0b0e14"/><path d="M40 76 Q60 88 80 76 L74 76 L69 84 L63 76 L57 84 L51 76 L46 84 Z" fill="#0b0e14"/></svg>';
 const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
@@ -593,6 +595,33 @@ function quickLogTopRatio(){
 function applyQuickTop(root,ratio){
   root.style.setProperty("--quick-top",(quickClampTop(ratio)*100)+"%");
 }
+// Bolinha no topo (Thiago, 2026-12-28 23:56): painel centrado na
+// bolinha passava do limite da tela e o X ficava tampado, sem fechar.
+// Painel é preso à área visível: topo entre 12px e fundo-12px, com
+// rolagem interna se for mais alto que a tela; X sempre alcançável.
+function clampQuickPanel(){
+  const panel=document.querySelector(".quick-log-panel"); if(!panel) return;
+  if(document.body.classList.contains("quick-typing")||document.body.classList.contains("kb-open")){
+    panel.style.top=""; positionQuickVoicePop(); return; // teclado ancora no fundo do vv
+  }
+  const vv=syncVisualViewport();
+  const margin=12, safeTop=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--safe-top"))||0, h=panel.offsetHeight||0;
+  const center=vv.top+quickLogTopRatio()*vv.height;
+  const minTop=vv.top+margin+safeTop, maxTop=Math.max(minTop,vv.top+vv.height-h-margin);
+  const top=Math.min(maxTop,Math.max(minTop,center-h/2));
+  panel.style.top=Math.round(top)+"px";
+  positionQuickVoicePop();
+}
+// Popup de voz FORA do painel rolável (overflow clipava o absoluto):
+// fixed, preso à área visível, acima se couber, senão abaixo/clampado.
+function positionQuickVoicePop(){
+  const pop=document.querySelector("#quickVoicePop"), panel=document.querySelector(".quick-log-panel");
+  if(!pop||!panel||pop.hidden) return;
+  const vv=syncVisualViewport(), pr=panel.getBoundingClientRect(), ph=pop.offsetHeight||96;
+  const above=pr.top-12-ph, below=pr.bottom+12;
+  const top=above>=vv.top+12?above:(below+ph<=vv.top+vv.height-12?below:Math.max(vv.top+12,vv.top+vv.height-ph-12));
+  pop.style.top=Math.round(top)+"px";
+}
 function quickMicSVG(){
   return `<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>`;
 }
@@ -644,12 +673,6 @@ function paintQuickLog(force){
         <div class="quick-log-sub">Série ${ctx.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}${ctx.complete?" · completo":""} · ${esc(ex.sets_reps||"")}${lastLoadFor(ex)?" · última "+esc(fmtKg(lastLoadFor(ex))):""}</div></div>
         <button class="quick-ex-arrow" id="quickLogNext" type="button" aria-label="Próximo exercício" ${ctx.list.length<2?"disabled":""}>›</button>
       </div>
-      <div class="quick-voice-pop" id="quickVoicePop" hidden role="status" aria-label="Gravando áudio">
-        <span class="quick-voice-dot" id="quickVoiceDot" aria-hidden="true"></span>
-        <span class="quick-voice-wave" id="quickVoiceWave" aria-hidden="true">${"<i></i>".repeat(24)}</span>
-        <span class="quick-voice-time" id="quickVoiceTime">0:00</span>
-        <p class="quick-voice-text" id="quickVoiceText">Ouvindo… solte para confirmar</p>
-      </div>
       <div class="quick-log-form">
         <button class="quick-log-mic" id="quickLogMic" type="button" aria-label="Segure para falar a carga, solte para confirmar" aria-pressed="false">${quickMicSVG()}</button>
         <input class="quick-log-recognized${quickLogText?" has-text":""}" id="quickLogInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" value="${esc(quickLogText)}" placeholder="Fale ou digite a carga" aria-label="Carga: fale segurando o microfone ou digite e toque OK">
@@ -657,12 +680,20 @@ function paintQuickLog(force){
       </div>
       <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale, ou toque no campo, digite a carga e toque OK.")}</p>`;
   }
-  root.innerHTML=tabBtn+`<section class="quick-log-panel" aria-label="Registro rápido de carga">${body}</section>`;
+  const voicePop=(ctx.mode==="exercise"&&!quickLogPending)?`<div class="quick-voice-pop" id="quickVoicePop" hidden role="status" aria-label="Gravando áudio">
+        <span class="quick-voice-dot" id="quickVoiceDot" aria-hidden="true"></span>
+        <span class="quick-voice-wave" id="quickVoiceWave" aria-hidden="true">${"<i></i>".repeat(24)}</span>
+        <span class="quick-voice-time" id="quickVoiceTime">0:00</span>
+        <p class="quick-voice-text" id="quickVoiceText">Ouvindo… solte para confirmar</p>
+      </div>`:"";
+  root.innerHTML=tabBtn+`<section class="quick-log-panel" aria-label="Registro rápido de carga">${body}</section>`+voicePop;
+  clampQuickPanel();
   bindQuickLog(root,ctx);
 }
 function quickSetStatus(msg){
   quickLogStatus=msg||"";
   const el=$("#quickLogStatus"); if(el) el.textContent=quickLogStatus;
+  clampQuickPanel(); // status longo cresce o painel: re-prende
 }
 function quickVoiceCleanup(){
   if(!quickVoice) return;
@@ -895,7 +926,7 @@ function quickStartHold(ctx){
   // e mataria o segurar (pointer capture) no meio da gravação.
   const pop=$("#quickVoicePop"), mic=$("#quickLogMic"), shown=$("#quickLogInput");
   if(shown&&document.activeElement===shown) shown.blur(); // teclado fecha: caixa de áudio nunca sob o campo/teclado
-  if(pop) pop.hidden=false;
+  if(pop){ pop.hidden=false; positionQuickVoicePop(); }
   if(mic){ mic.classList.add("listening"); mic.setAttribute("aria-pressed","true"); }
   quickLogText="";
   if(shown){ shown.value=""; shown.placeholder="Ouvindo…"; shown.classList.remove("has-text"); }
@@ -1070,7 +1101,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair45" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair45" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair46" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair46" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
