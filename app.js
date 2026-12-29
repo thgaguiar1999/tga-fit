@@ -55,19 +55,28 @@ function keyboardInset(){
   if(!vv) return 0;
   return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
 }
+let vvCache={top:-1,height:-1,kb:-1};
+function setRootVar(name,value){
+  const el=document.documentElement;
+  const cur=typeof el.style.getPropertyValue==="function"?el.style.getPropertyValue(name):null;
+  if(cur!==value) el.style.setProperty(name,value);
+}
 function syncVisualViewport(){
   const vv=window.visualViewport;
   const top=vv?Math.max(0,Math.round(vv.offsetTop)):0;
   const height=vv?Math.max(0,Math.round(vv.height)):(window.innerHeight||0);
-  document.documentElement.style.setProperty("--vv-top", top+"px");
-  document.documentElement.style.setProperty("--vv-height", height+"px");
+  // Só escreve quando muda: var no :root a cada evento de scroll do
+  // visualViewport força recálculo de estilo da página inteira e fazia
+  // a barra de cima tremer rolando no iPhone (Thiago, 2026-12-29).
+  if(top!==vvCache.top){ vvCache.top=top; setRootVar("--vv-top", top+"px"); }
+  if(height!==vvCache.height){ vvCache.height=height; setRootVar("--vv-height", height+"px"); }
   return {top,height};
 }
 function isQuickInput(el){ return !!el && el.id==="quickLogInput"; }
 function syncKeyboardInset(){
   const vv=syncVisualViewport();
   const kb=isEditableField(document.activeElement) ? keyboardInset() : 0;
-  document.documentElement.style.setProperty("--kb", kb+"px");
+  if(kb!==vvCache.kb){ vvCache.kb=kb; setRootVar("--kb", kb+"px"); }
   if(document.body&&document.body.classList){
     const typing=isQuickInput(document.activeElement);
     document.body.classList.toggle("kb-open", kb>0);
@@ -132,12 +141,23 @@ if(window.visualViewport){
   // resize = teclado abrindo/fechando; scroll = iPhone deslocando a
   // área visível. Os dois atualizam a âncora do painel da bolinha.
   window.visualViewport.addEventListener("resize",()=>{
+    // Toolbar do Safari colapsando na rolagem também dispara resize:
+    // sem campo/painel, nada a sincronizar (vetor residual da tremida).
+    if(!isEditableField(document.activeElement)&&!document.querySelector(".quick-log-panel")) return;
     syncKeyboardInset();
     if(isEditableField(document.activeElement)&&!isQuickInput(document.activeElement))
       scheduleFieldVisible(document.activeElement);
   });
-  window.visualViewport.addEventListener("scroll",()=>syncKeyboardInset());
-window.addEventListener("resize",()=>syncKeyboardInset());
+  window.visualViewport.addEventListener("scroll",()=>{
+    // Rolagem comum da página: nada a sincronizar (sem teclado/painel,
+    // mexer no DOM aqui só fazia a barra de cima tremer).
+    if(isEditableField(document.activeElement)||document.querySelector(".quick-log-panel"))
+      syncKeyboardInset();
+  },{passive:true});
+window.addEventListener("resize",()=>{
+  if(isEditableField(document.activeElement)||document.querySelector(".quick-log-panel"))
+    syncKeyboardInset();
+});
 }
 const MUTANT='<svg class="mutant" viewBox="0 0 120 110" aria-hidden="true" focusable="false"><path d="M28 38 L14 14 L40 26 Z" fill="#2f5bff"/><path d="M92 38 L106 14 L80 26 Z" fill="#2f5bff"/><rect x="24" y="30" width="72" height="62" rx="24" fill="#2f5bff"/><circle cx="44" cy="56" r="6" fill="#0b0e14"/><circle cx="76" cy="56" r="6" fill="#0b0e14"/><path d="M40 76 Q60 88 80 76 L74 76 L69 84 L63 76 L57 84 L51 76 L46 84 Z" fill="#0b0e14"/></svg>';
 const TROPHY='<svg class="trophy" data-trophy viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 4.6H4.7c0 2.7 1.1 4.2 2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M17 4.6h2.3c0 2.7-1.1 4.2-2.9 4.8" fill="none" stroke="#d4af37" stroke-width="1.7" stroke-linecap="round"/><path d="M7 3h10v5c0 2.8-2.2 5-5 5s-5-2.2-5-5V3z" fill="#d4af37"/><rect x="11" y="13" width="2" height="3.6" fill="#d4af37"/><rect x="7.6" y="16.6" width="8.8" height="1.9" rx="0.95" fill="#d4af37"/></svg>';
@@ -173,7 +193,7 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener("click",e=>{if(trophySuppressClick&&e.target.closest&&e.target.closest("[data-trophy]")){e.preventDefault();e.stopPropagation();}},true);
 document.addEventListener("contextmenu",e=>{if(e.target.closest&&e.target.closest("[data-trophy]"))e.preventDefault();});
 
-function countUp(el,target,dur=900,fmt){
+function countUp(el,target,dur=1150,fmt){
   if(!el) return;
   const format=fmt||(v=>String(Math.round(v)));
   if(REDUCED || !target){ el.textContent=format(target); return; }
@@ -195,6 +215,28 @@ function transitionTo(fn){ fn(); }
 // WAAPI: cascata visível dos cartões/itens da tela que acabou de renderizar.
 function animateIn(scope){
   if(REDUCED || !scope || !scope.querySelectorAll) return;
+  // Reveal ao rolar (whileInView estilo Motion, Thiago 2026-12-29):
+  // cartão/exercício abaixo da dobra entra subindo quando aparece,
+  // em cascata curta. Acima da dobra mantém a cascata CSS de entrada.
+  // Trava de segurança: em 1,4s tudo aparece — nada fica escondido.
+  if("IntersectionObserver" in window){
+    const vh=window.innerHeight||800;
+    const targets=[...scope.querySelectorAll(".view>.card,.ex,.pr,.onboard-card,.ex-item")]
+      .filter(el=>el.getBoundingClientRect().top>vh*0.92);
+    if(targets.length){
+      try{
+      targets.forEach(el=>el.classList.add("reveal"));
+      const io=new IntersectionObserver(es=>{
+        es.filter(en=>en.isIntersecting).forEach((en,i)=>{
+          en.target.style.transitionDelay=Math.min(i*70,280)+"ms";
+          en.target.classList.add("inview"); io.unobserve(en.target);
+        });
+      },{threshold:.12,rootMargin:"0px 0px -6% 0px"});
+      targets.forEach(el=>io.observe(el));
+      setTimeout(()=>{ targets.forEach(el=>el.classList.add("inview")); io.disconnect(); },1400);
+      }catch(e){ targets.forEach(el=>el.classList.remove("reveal")); }
+    }
+  }
   // Cartões/itens: só a cascata CSS (420ms, delay teto 140ms). Nada de WAAPI
   // por cima nos mesmos elementos — era o segundo balanço.
   // gráfico se desenhando de verdade (SVG + WAAPI)
@@ -386,7 +428,7 @@ function bottomNavSpringTo(nav,idx){
   }
   nav.classList.add("nav-spring");
   bottomNavSpringCancel=window.TGAMotion.springTo({
-    from, to:idx, stiffness:420, damping:36,
+    from, to:idx, stiffness:330, damping:25,
     onUpdate:v=>nav.style.setProperty("--nav-pos",String(v)),
     onRest:()=>{ bottomNavSpringCancel=null; nav.classList.remove("nav-spring"); }
   });
@@ -1128,7 +1170,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair47" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair47" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair48" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair48" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>

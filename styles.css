@@ -1428,3 +1428,47 @@ body.quick-kb-short .quick-mini-tabs,body.quick-kb-short .quick-log-status{displ
 @media (prefers-reduced-motion:reduce){
   .nf-strip{transition:none!important}
 }
+
+/* Motion ampliado + tremida da barra (Thiago, 2026-12-29, pair48).
+   Clean vence: só transform/opacity, grafite/cobalto, sem glow.
+   Tremida: cabeçalho sticky com backdrop-filter repinta o blur a
+   cada frame de rolagem no iPhone e treme; fundo sólido resolve e
+   combina com o clean. Vidro fica só nos flutuantes (barra/bolinha). */
+.top{background:var(--bg);backdrop-filter:none;-webkit-backdrop-filter:none;
+  transform:translateZ(0)}
+.scroll-progress{will-change:transform}
+/* Entrada de tela/cartões mais visível: sobe mais, cascata maior */
+@keyframes view-in{from{opacity:0;transform:translateY(26px) scale(.99)}to{opacity:1;transform:none}}
+.view{animation-duration:620ms}
+@keyframes hero-item{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.view>.card{animation-duration:620ms}
+.view>.card:nth-of-type(2){animation-delay:110ms}
+.view>.card:nth-of-type(3){animation-delay:190ms}
+.view>.card:nth-of-type(4){animation-delay:270ms}
+.view>.card:nth-of-type(n+5){animation-delay:350ms}
+.ex{animation-duration:560ms}
+.ex:nth-child(2){animation-delay:70ms}.ex:nth-child(3){animation-delay:140ms}
+.ex:nth-child(4){animation-delay:210ms}.ex:nth-child(5){animation-delay:280ms}
+.ex:nth-child(n+6){animation-delay:340ms}
+.metric{animation:hero-item 560ms var(--ease-enter) both}
+.metric:nth-child(2){animation-delay:90ms}.metric:nth-child(3){animation-delay:180ms}
+/* Reveal ao rolar (whileInView): JS marca .reveal só abaixo da dobra */
+.reveal{animation:none!important;opacity:0;transform:translateY(30px) scale(.985);
+  transition:opacity 620ms var(--ease-enter),transform 620ms var(--ease-enter)}
+.reveal.inview{opacity:1;transform:none}
+/* Barra inferior: ícone ativo pula com settle, indicador com sombra */
+@keyframes nav-pop{0%{transform:scale(.8)}60%{transform:scale(1.14)}100%{transform:scale(1)}}
+.bottom-nav-item.active svg,.bottom-nav-item.active .bottom-nav-ico{animation:nav-pop 420ms var(--ease-settle) both}
+.bottom-nav-indicator{box-shadow:0 6px 18px -8px color-mix(in srgb,var(--cobalt) 55%,transparent)}
+/* Folha/modal sobem com mais presença; sucesso/pop mais visível */
+@keyframes sheet-in{from{opacity:0;transform:translateY(64px) scale(.98)}to{opacity:1;transform:none}}
+.sheet-card,.modal-card{transition-duration:520ms}
+@keyframes success-pop{0%{opacity:0;transform:translateY(-14px) scale(.94)}60%{opacity:1;transform:scale(1.03)}100%{opacity:1;transform:scale(1)}}
+/* Bolinha: aba respira de leve pra ser achada (para no reduced-motion) */
+@keyframes quick-breathe{0%,100%{transform:translateY(-50%)}50%{transform:translateY(calc(-50% - 3px))}}
+.quick-log:not(.open) .quick-log-tab{animation:quick-breathe 3.2s cubic-bezier(.37,0,.63,1) infinite}
+@media (prefers-reduced-motion:reduce){
+  .reveal{opacity:1;transform:none;transition:none!important}
+  .quick-log-tab,.bottom-nav-item.active svg{animation:none!important}
+}
+.top .sub{color:var(--muted)}
