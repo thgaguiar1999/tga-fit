@@ -392,7 +392,12 @@ function bindBottomNav(){
 // Sem treino iniciado, o painel pede para iniciar o próximo sugerido ou
 // outro. Não é o Muse: é registro direto no app, sem sair da tela.
 let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="", quickLogPick="";
-let quickLogRecognition=null, quickLogListening=false, quickLogSaving=false;
+let quickLogListening=false, quickLogSaving=false;
+// Uma única instância de reconhecimento reutilizada entre séries: criar
+// uma nova a cada série fazia a 2ª não aceitar áudio no iPhone (a sessão
+// anterior ainda não tinha encerrado). Se estiver ocupada, a próxima
+// gravação entra na fila e começa no onend da anterior.
+let quickRecognition=null, quickRecognitionBusy=false, quickRecognitionQueued=null;
 let quickVoice=null; // segurar-para-falar: estado da gravação (Thiago, 2026-12-28)
 const QUICK_NUM_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500};
 function quickNormText(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9.,x\s]/g," ").replace(/\s+/g," ").trim();}
@@ -527,10 +532,11 @@ function paintQuickLog(force){
     body=`<div class="quick-log-head"><div><div class="quick-log-kicker">Confirmar registro</div>
       <b class="quick-log-title">${esc(p.exName)}</b></div>
       <button class="quick-log-x" id="quickLogClose" type="button" aria-label="Fechar">×</button></div>
+      ${p.transcript?`<p class="quick-log-heard">Ouvi: “${esc(p.transcript)}”</p>`:""}
       <div class="quick-log-confirm"><span>Série ${p.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}</span>
       <b>${esc(fmtKg(p.load))}</b><span>${p.reps?esc(p.reps)+" reps":"reps do plano"}</span></div>
       <div class="quick-log-actions">
-        <button class="quick-log-no" id="quickLogNo" type="button" aria-label="Não registrar, corrigir carga">✕</button>
+        <button class="quick-log-no" id="quickLogNo" type="button" aria-label="Declinar e falar de novo">✕</button>
         <button class="quick-log-yes" id="quickLogYes" type="button" aria-label="Confirmar registro">✓</button>
       </div>`;
   }else{
@@ -551,11 +557,10 @@ function paintQuickLog(force){
         <span class="quick-voice-time" id="quickVoiceTime">0:00</span>
         <p class="quick-voice-text" id="quickVoiceText">Ouvindo… solte para confirmar</p>
       </div>
-      <form class="quick-log-form" id="quickLogForm" novalidate>
+      <div class="quick-log-form">
         <button class="quick-log-mic" id="quickLogMic" type="button" aria-label="Segure para falar a carga, solte para confirmar" aria-pressed="false">${quickMicSVG()}</button>
-        <input id="quickLogInput" type="text" inputmode="decimal" autocomplete="off" maxlength="40" placeholder="Carga (kg) ex.: 42,5" aria-label="Carga em kg">
-        <button class="primary quick-log-ok" type="submit">OK</button>
-      </form>
+        <div class="quick-log-recognized" id="quickLogRecognized" role="status" aria-live="polite" aria-label="Carga reconhecida por voz">O que você falar aparece aqui</div>
+      </div>
       <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale a carga. Solte para confirmar.")}</p>`;
   }
   root.innerHTML=tabBtn+`<section class="quick-log-panel" aria-label="Registro rápido de carga">${body}</section>`;
@@ -573,30 +578,33 @@ function quickVoiceCleanup(){
   const mic=$("#quickLogMic"); if(mic){ mic.classList.remove("listening"); mic.setAttribute("aria-pressed","false"); }
 }
 function quickStopVoice(){
-  if(quickLogRecognition){ try{quickLogRecognition.abort()}catch(e){} quickLogRecognition=null; }
+  quickRecognitionQueued=null;
+  if(quickRecognition&&quickRecognitionBusy){ try{quickRecognition.abort()}catch(e){} }
   quickVoiceCleanup();
 }
 function quickVoiceErrorMessage(code,audioStarted){
   if(code==="not-allowed"||code==="service-not-allowed")
-    return "Microfone sem permissão para reconhecer voz. No iPhone: Ajustes > Safari > Microfone (Permitir) e Ajustes > Geral > Teclado > Ativar Ditado. Ou digite a carga.";
-  if(code==="audio-capture") return "O iPhone não entregou o áudio do microfone. Feche outros apps que usam o microfone e tente de novo, ou digite a carga.";
-  if(code==="network") return "Reconhecimento de voz sem rede agora. Tente de novo ou digite a carga.";
+    return "Microfone sem permissão para reconhecer voz. No iPhone: Ajustes > Safari > Microfone (Permitir) e Ajustes > Geral > Teclado > Ativar Ditado. Segure e fale de novo.";
+  if(code==="audio-capture") return "O iPhone não entregou o áudio do microfone. Feche outros apps que usam o microfone e tente de novo, ou fale de novo.";
+  if(code==="network") return "Reconhecimento de voz sem rede agora. Tente de novo ou fale de novo.";
   if(code==="no-speech") return "Não ouvi nada. Segure o microfone, fale a carga perto do aparelho e só então solte.";
   if(code==="aborted") return "Gravação cancelada. Segure o microfone para falar de novo.";
-  if(audioStarted) return "O microfone abriu, mas o iPhone não devolveu texto (limite do reconhecimento no app da tela principal). Confira Ajustes > Geral > Teclado > Ativar Ditado, tente pelo Safari, ou digite a carga.";
-  return "Não consegui ouvir agora. Segure o microfone para tentar de novo ou digite a carga.";
+  if(audioStarted) return "O microfone abriu, mas o iPhone não devolveu texto (limite do reconhecimento no app da tela principal). Confira Ajustes > Geral > Teclado > Ativar Ditado, tente pelo Safari, ou fale de novo.";
+  return "Não consegui ouvir agora. Segure o microfone para tentar de novo ou fale de novo.";
 }
 function quickVoiceFinalize(){
   const v=quickVoice; if(!v||v.done) return; v.done=true;
   const transcript=(v.transcript||"").trim(), ctx=v.ctx, code=v.error, audioStarted=v.audioStarted;
-  quickLogRecognition=null; quickVoiceCleanup();
+  // Libera a sessão para a próxima série aceitar áudio de novo.
+  if(quickRecognition&&quickRecognitionBusy){ try{quickRecognition.abort()}catch(e){} }
+  quickVoiceCleanup();
   const parsed=transcript?parseQuickLoad(transcript):null;
   if(parsed&&parsed.load>0&&parsed.load<=2000){
-    quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber};
+    quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber,transcript};
     quickLogStatus=""; paintQuickLog(true);
   }else if(transcript){
     paintQuickLog(true);
-    quickSetStatus("Não entendi a carga em “"+transcript+"”. Segure o microfone e tente de novo, ou digite.");
+    quickSetStatus("Não entendi a carga em “"+transcript+"”. Segure o microfone e tente de novo, ou fale de novo.");
   }else{
     paintQuickLog(true);
     quickSetStatus(quickVoiceErrorMessage(code,audioStarted));
@@ -605,24 +613,65 @@ function quickVoiceFinalize(){
 function quickVoiceRelease(){
   const v=quickVoice; if(!v||v.released) return; v.released=true;
   const text=$("#quickVoiceText"); if(text) text.textContent="Entendendo…";
-  if(quickLogRecognition){ try{quickLogRecognition.stop()}catch(e){} }
+  if(!v.started){ // soltou antes de a sessão anterior liberar
+    if(quickRecognitionQueued===v) quickRecognitionQueued=null;
+    v.error=v.error||"no-speech"; v.finishTimer=setTimeout(quickVoiceFinalize,50); return;
+  }
+  if(quickRecognition){ try{quickRecognition.stop()}catch(e){} }
   // iPhone às vezes entrega o texto final depois do stop; espera um pouco
   v.finishTimer=setTimeout(quickVoiceFinalize,1600);
 }
+function quickRecognitionStart(v){
+  const rec=quickRecognition; if(!rec) return;
+  v.started=true; quickRecognitionBusy=true;
+  rec.onaudiostart=()=>{ if(quickVoice!==v) return; v.audioStarted=true; const d=$("#quickVoiceDot"); if(d) d.classList.add("live"); };
+  rec.onspeechstart=()=>{ if(quickVoice===v) v.speaking=true; };
+  rec.onspeechend=()=>{ if(quickVoice===v) v.speaking=false; };
+  rec.onresult=ev=>{
+    if(quickVoice!==v) return;
+    let transcript="";
+    for(const r of ev.results) transcript+=r[0].transcript;
+    v.transcript=transcript; v.speaking=true;
+    const shown=$("#quickLogRecognized");
+    if(shown&&transcript.trim()){ shown.textContent="“"+transcript.trim()+"”"; shown.classList.add("has-text"); }
+    const text=$("#quickVoiceText"); if(text&&transcript.trim()) text.textContent="“"+transcript.trim()+"”";
+  };
+  rec.onerror=ev=>{ if(quickVoice!==v) return; v.error=ev.error||""; if(v.released) quickVoiceFinalize(); };
+  rec.onend=()=>{
+    quickRecognitionBusy=false;
+    const queued=quickRecognitionQueued; quickRecognitionQueued=null;
+    if(quickVoice===v&&v.released&&!v.done) quickVoiceFinalize();
+    // Próxima série segurando o mic: começa assim que a anterior libera.
+    if(queued&&quickVoice===queued&&!queued.released&&!queued.done) quickRecognitionStart(queued);
+  };
+  try{ rec.start(); }
+  catch(e){
+    quickRecognitionBusy=false;
+    if(quickVoice===v&&!v.released&&v.startRetries<3){
+      v.startRetries+=1; quickRecognitionQueued=v;
+      setTimeout(()=>{ if(quickRecognitionQueued===v&&quickVoice===v&&!v.released&&!quickRecognitionBusy){ quickRecognitionQueued=null; quickRecognitionStart(v); } },350);
+    }else if(quickVoice===v){ v.error="audio-capture"; quickVoiceFinalize(); }
+  }
+}
 function quickStartHold(ctx){
-  if(quickVoice) return;
+  if(quickVoice&&!quickVoice.done) return;
+  if(quickVoice) quickVoiceCleanup(); // estado velho nunca trava a próxima série
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari ou digite a carga."); return; }
-  const rec=new SR(); quickLogRecognition=rec;
-  rec.lang="pt-BR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=1;
+  if(!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari e fale de novo."); return; }
+  if(!quickRecognition){
+    quickRecognition=new SR();
+    quickRecognition.lang="pt-BR"; quickRecognition.interimResults=true;
+    quickRecognition.continuous=true; quickRecognition.maxAlternatives=1;
+  }
   const v=quickVoice={ctx,transcript:"",error:"",audioStarted:false,speaking:false,released:false,done:false,
-    startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null};
+    started:false,startRetries:0,startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null};
   quickLogListening=true;
   // SEM paintQuickLog aqui: re-renderizar destruiria o botão sob o dedo
   // e mataria o segurar (pointer capture) no meio da gravação.
-  const pop=$("#quickVoicePop"), mic=$("#quickLogMic");
+  const pop=$("#quickVoicePop"), mic=$("#quickLogMic"), shown=$("#quickLogRecognized");
   if(pop) pop.hidden=false;
   if(mic){ mic.classList.add("listening"); mic.setAttribute("aria-pressed","true"); }
+  if(shown){ shown.textContent="Ouvindo…"; shown.classList.remove("has-text"); }
   quickSetStatus("Gravando… solte o microfone para confirmar.");
   const bars=[...document.querySelectorAll("#quickVoiceWave i")];
   let phase=0;
@@ -640,20 +689,12 @@ function quickStartHold(ctx){
     el.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
     if(s>=20) quickVoiceRelease(); // teto de segurança da gravação
   },250);
-  rec.onaudiostart=()=>{ v.audioStarted=true; const d=$("#quickVoiceDot"); if(d) d.classList.add("live"); };
-  rec.onspeechstart=()=>{ v.speaking=true; };
-  rec.onspeechend=()=>{ v.speaking=false; };
-  rec.onresult=ev=>{
-    let transcript="";
-    for(const r of ev.results) transcript+=r[0].transcript;
-    v.transcript=transcript; v.speaking=true;
-    const input=$("#quickLogInput"); if(input) input.value=transcript.trim();
-    const text=$("#quickVoiceText"); if(text&&transcript.trim()) text.textContent="“"+transcript.trim()+"”";
-  };
-  rec.onerror=ev=>{ v.error=ev.error||""; if(v.released) quickVoiceFinalize(); };
-  rec.onend=()=>{ if(quickVoice===v&&v.released) quickVoiceFinalize(); };
-  try{ rec.start(); }
-  catch(e){ v.error="audio-capture"; quickVoiceFinalize(); }
+  if(quickRecognitionBusy){
+    // Sessão anterior ainda encerrando (ex.: 2ª série logo após a 1ª):
+    // aborta para liberar e entra na fila; onend inicia esta gravação.
+    quickRecognitionQueued=v;
+    try{ quickRecognition.abort(); }catch(e){}
+  }else quickRecognitionStart(v);
 }
 function bindQuickLog(root,ctx){
   const tabBtn=root.querySelector("#quickLogTab");
@@ -715,21 +756,10 @@ function bindQuickLog(root,ctx){
       if(e.key===" "||e.key==="Enter"){ e.preventDefault(); quickVoiceRelease(); }
     });
   }
-  root.querySelector("#quickLogForm")?.addEventListener("submit",ev=>{
-    ev.preventDefault();
-    const input=$("#quickLogInput");
-    const parsed=parseQuickLoad(input?input.value:"");
-    if(!parsed||!(parsed.load>0)||parsed.load>2000){
-      quickSetStatus("Carga inválida: digite ex.: 42,5 (máx. 2.000 kg)."); return;
-    }
-    quickStopVoice();
-    quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber};
-    quickLogStatus=""; paintQuickLog(true);
-  });
   root.querySelector("#quickLogNo")?.addEventListener("click",()=>{
-    const value=quickLogPending?String(quickLogPending.load).replace(".",","):"";
-    quickLogPending=null; paintQuickLog(true);
-    const input=$("#quickLogInput"); if(input){ input.value=value; input.focus({preventScroll:true}); input.select?.(); }
+    quickStopVoice(); quickLogPending=null;
+    quickLogStatus="Declinado. Segure o microfone e fale de novo.";
+    paintQuickLog(true);
   });
   root.querySelector("#quickLogYes")?.addEventListener("click",async()=>{
     if(quickLogSaving||busy||!quickLogPending) return;
@@ -738,7 +768,7 @@ function bindQuickLog(root,ctx){
     quickLogSaving=true;
     try{
       await saveSet(ex,p.load,p.reps||"",String(p.setNumber),false,{onSaved:()=>{
-        quickLogPending=null;
+        quickStopVoice(); quickLogPending=null;
         if(quickExerciseDone(ex)) quickLogOverride="";
         quickLogStatus="✓ Série "+p.setNumber+" registrada · "+fmtKg(p.load)+".";
         paintQuickLog(true);
@@ -764,7 +794,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair38" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair38" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair39" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair39" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
