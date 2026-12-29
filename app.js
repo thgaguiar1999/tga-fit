@@ -401,6 +401,52 @@ let quickLogListening=false, quickLogSaving=false;
 // 900ms, com instância nova; handlers velhos são ignorados por sessão).
 let quickRecognition=null, quickRecognitionBusy=false, quickRecognitionQueued=null, quickRecognitionGen=0, quickRecognitionWatchdog=null;
 let quickVoice=null; // segurar-para-falar: estado da gravação (Thiago, 2026-12-28)
+// Transcrição no servidor (Groq Whisper via Edge Function tga-transcribe,
+// pair43): segurar grava com MediaRecorder e soltar envia o áudio — que
+// NÃO é guardado em lugar nenhum. Sem chave no servidor a função responde
+// 503; a sondagem abaixo descobre isso ANTES de gravar (POST vazio nunca
+// chama o Groq) e a bolinha segue na voz do navegador, sem gastar a fala
+// da pessoa. Qualquer erro no caminho do servidor cai pro mesmo fallback
+// na próxima segurada, sem quebrar o fluxo das séries seguintes.
+let quickTranscribeState="unknown"; // unknown|ready|unavailable
+let quickTranscribeProbeAt=0, quickTranscribeProbing=false, quickRecorderBlocked=false;
+async function quickTranscribeToken(){
+  if(!sb||!sb.auth) return "";
+  try{ const {data}=await sb.auth.getSession(); return (data&&data.session&&data.session.access_token)||""; }
+  catch(e){ return ""; }
+}
+function quickTranscribeProbe(){
+  if(quickTranscribeProbing||quickRecorderBlocked||!configured||!sb) return;
+  if(quickTranscribeState==="ready") return;
+  const now=Date.now();
+  if(now-quickTranscribeProbeAt<60000) return;
+  quickTranscribeProbeAt=now; quickTranscribeProbing=true;
+  (async()=>{
+    const token=await quickTranscribeToken();
+    if(!token){ quickTranscribeState="unavailable"; return; }
+    const res=await fetch(CFG.SUPABASE_URL+"/functions/v1/tga-transcribe",{method:"POST",
+      headers:{apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+token,"Content-Type":"audio/mp4"},
+      body:new Blob([],{type:"audio/mp4"})});
+    // 503 = sem GROQ_API_KEY no servidor; 400 = ligada (áudio vazio da sondagem)
+    quickTranscribeState=res.status===400?"ready":"unavailable";
+  })().catch(()=>{ quickTranscribeState="unknown"; quickTranscribeProbeAt=0; })
+    .finally(()=>{ quickTranscribeProbing=false; });
+}
+function quickRecorderMime(){
+  if(typeof MediaRecorder==="undefined") return null;
+  // iOS/Safari grava audio/mp4; Chrome/Android, webm/opus.
+  for(const m of ["audio/mp4","audio/webm;codecs=opus","audio/webm","audio/ogg;codecs=opus"]){
+    try{ if(MediaRecorder.isTypeSupported(m)) return m; }catch(e){}
+  }
+  return ""; // construtor sem mimeType decide o formato
+}
+function quickCanRecordServer(){
+  return quickTranscribeState==="ready"&&!quickRecorderBlocked&&
+    typeof MediaRecorder!=="undefined"&&!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+}
+function quickRecorderStopTracks(v){
+  if(v&&v.stream){ try{ v.stream.getTracks().forEach(t=>t.stop()); }catch(e){} v.stream=null; }
+}
 const QUICK_NUM_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500};
 function quickNormText(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9.,x\s]/g," ").replace(/\s+/g," ").trim();}
 function quickWordNumber(tokens){
@@ -525,6 +571,7 @@ function paintQuickLog(force){
   const ctx=quickLogContext();
   root.hidden=!ctx;
   if(!ctx){ quickLogSig=""; return; }
+  if(quickLogOpen&&ctx.mode==="exercise") quickTranscribeProbe();
   const sig=[ctx.mode,ctx.letter,ctx.suggested||"",ctx.ex?ctx.ex.name:"",ctx.setNumber||"",
     quickLogPending?quickLogPending.load+"/"+quickLogPending.reps:"",quickLogOpen?"open":"closed",
 ].join("|");
@@ -590,6 +637,7 @@ function quickVoiceCleanup(){
   if(!quickVoice) return;
   clearInterval(quickVoice.tick); clearInterval(quickVoice.waveTick); clearTimeout(quickVoice.finishTimer);
   clearTimeout(quickVoice.restartTimer); clearTimeout(quickVoice.queueTimer);
+  quickRecorderStopTracks(quickVoice);
   quickVoice=null; quickLogListening=false;
   const pop=$("#quickVoicePop"); if(pop) pop.hidden=true;
   const mic=$("#quickLogMic"); if(mic){ mic.classList.remove("listening"); mic.setAttribute("aria-pressed","false"); }
@@ -608,7 +656,10 @@ function quickStopVoice(){
   // Cancelamento explícito (fechar/declinar/salvar): único lugar com
   // abort(). A instância é descartada; nunca reutilizada na próxima série.
   quickRecognitionQueued=null;
-  if(quickVoice) quickVoice.userCancelled=true;
+  if(quickVoice){ quickVoice.userCancelled=true;
+    if(quickVoice.recorder){ quickVoice.recorder.onstop=null;
+      try{ if(quickVoice.recorder.state!=="inactive") quickVoice.recorder.stop(); }catch(e){} }
+    quickRecorderStopTracks(quickVoice); }
   if(quickRecognition&&quickRecognitionBusy){ const old=quickRecognition; try{old.abort()}catch(e){} quickRecognitionDiscard(old); }
   quickVoiceCleanup();
 }
@@ -641,6 +692,11 @@ function quickVoiceFinalize(){
   }else if(transcript){
     paintQuickLog(true);
     quickSetStatus("Não entendi a carga em “"+transcript+"”. Segure o microfone e tente de novo, ou fale de novo.");
+  }else if(v.serverFailed){
+    // Fallback honesto: nada foi registrado; próxima segurada usa a voz
+    // do navegador (fluxo das séries seguintes intacto).
+    paintQuickLog(true);
+    quickSetStatus("Transcrição no servidor indisponível agora. Segure o microfone de novo — vou usar a voz do navegador.");
   }else{
     paintQuickLog(true);
     quickSetStatus(quickVoiceErrorMessage(code,audioStarted));
@@ -649,6 +705,18 @@ function quickVoiceFinalize(){
 function quickVoiceRelease(){
   const v=quickVoice; if(!v||v.released) return; v.released=true;
   const text=$("#quickVoiceText"); if(text) text.textContent="Entendendo…";
+  if(v.mode==="server"){
+    if(!v.started){ // soltou enquanto o microfone ainda abria/permissão
+      v.finishTimer=setTimeout(()=>{ if(quickVoice===v&&!v.done){ v.error=v.error||"no-speech"; quickVoiceFinalize(); } },4000);
+      return;
+    }
+    if(v.recorder&&v.recorder.state!=="inactive"){
+      v.recorder.onstop=()=>quickTranscribeSend(v);
+      try{ v.recorder.stop(); }catch(e){ quickTranscribeSend(v); }
+      v.finishTimer=setTimeout(()=>{ if(quickVoice===v&&!v.done){ v.serverFailed=true; quickVoiceFinalize(); } },20000);
+    }else quickTranscribeSend(v);
+    return;
+  }
   if(!v.started){ // soltou antes de a sessão anterior liberar
     if(quickRecognitionQueued===v) quickRecognitionQueued=null;
     v.error=v.error||"no-speech"; v.finishTimer=setTimeout(quickVoiceFinalize,50); return;
@@ -656,6 +724,67 @@ function quickVoiceRelease(){
   if(v.rec&&!v.ended){ try{v.rec.stop()}catch(e){} }
   // iPhone às vezes entrega o texto final depois do stop; espera um pouco
   v.finishTimer=setTimeout(quickVoiceFinalize,1600);
+}
+async function quickRecorderStart(v){
+  let stream;
+  try{ stream=await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch(e){
+    // Sem permissão/sem microfone: servidor fora nesta sessão e a
+    // próxima segurada cai pra voz do navegador (fallback).
+    quickRecorderBlocked=true;
+    if(quickVoice===v&&!v.done){ v.serverFailed=true; quickVoiceFinalize(); }
+    return;
+  }
+  if(quickVoice!==v||v.done||v.userCancelled){ try{ stream.getTracks().forEach(t=>t.stop()); }catch(e){} return; }
+  v.stream=stream;
+  if(v.released){ // soltou antes de o microfone abrir: não grava o silêncio
+    clearTimeout(v.finishTimer); v.error="no-speech"; quickVoiceFinalize(); return;
+  }
+  try{
+    const mime=quickRecorderMime();
+    const rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+    v.recorder=rec; v.mime=rec.mimeType||mime||"audio/mp4"; v.chunks=[];
+    rec.ondataavailable=ev=>{ if(ev.data&&ev.data.size) v.chunks.push(ev.data); };
+    rec.onerror=()=>{ if(quickVoice===v&&!v.done&&v.released){ v.serverFailed=true; quickRecorderStopTracks(v); quickVoiceFinalize(); } };
+    rec.start();
+    v.started=true; v.audioStarted=true; v.speaking=true;
+    const d=$("#quickVoiceDot"); if(d) d.classList.add("live");
+  }catch(e){
+    quickRecorderBlocked=true;
+    if(quickVoice===v&&!v.done){ v.serverFailed=true; quickVoiceFinalize(); }
+  }
+}
+async function quickTranscribeSend(v){
+  if(v.done) return;
+  clearTimeout(v.finishTimer);
+  quickRecorderStopTracks(v); // microfone desliga já; áudio não fica guardado
+  let blob=new Blob(v.chunks||[],{type:v.mime||"audio/mp4"});
+  v.chunks=[];
+  if(!blob.size){ blob=null; v.error="no-speech"; if(quickVoice===v&&!v.done) quickVoiceFinalize(); return; }
+  try{
+    const token=await quickTranscribeToken();
+    if(!token) throw new Error("no-session");
+    const ctrl=typeof AbortController!=="undefined"?new AbortController():null;
+    const killer=ctrl?setTimeout(()=>ctrl.abort(),15000):null;
+    let res;
+    try{
+      res=await fetch(CFG.SUPABASE_URL+"/functions/v1/tga-transcribe",{method:"POST",
+        headers:{apikey:CFG.SUPABASE_ANON_KEY,Authorization:"Bearer "+token,
+          "Content-Type":v.mime||"audio/mp4",
+          "x-tga-exercise":encodeURIComponent((v.ctx&&v.ctx.ex&&v.ctx.ex.name)||"")},
+        body:blob,signal:ctrl?ctrl.signal:undefined});
+    }finally{ if(killer) clearTimeout(killer); }
+    const data=await res.json().catch(()=>null);
+    if(!res.ok||!data||data.status!=="ok") throw new Error("upstream "+res.status);
+    v.transcript=String(data.text||"").trim();
+    if(!v.transcript) v.error="no-speech";
+  }catch(e){
+    // 503/erro/rede/sem sessão: fallback pra voz do navegador na próxima
+    // segurada; a sondagem revalida o servidor depois de 1 min.
+    quickTranscribeState="unavailable"; quickTranscribeProbeAt=Date.now();
+    v.serverFailed=true;
+  }finally{ blob=null; v.chunks=[]; }
+  if(quickVoice===v&&!v.done) quickVoiceFinalize();
 }
 function quickRecognitionStart(v){
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -724,9 +853,10 @@ function quickStartHold(ctx){
   if(quickVoice&&!quickVoice.done) return;
   if(quickVoice) quickVoiceCleanup(); // estado velho nunca trava a próxima série
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari e fale de novo."); return; }
-  const v=quickVoice={ctx,transcript:"",baseTranscript:"",error:"",sessionError:"",audioStarted:false,speaking:false,
-    released:false,done:false,started:false,ended:false,userCancelled:false,rec:null,restarts:0,
+  const useServer=quickCanRecordServer();
+  if(!useServer&&!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari e fale de novo."); return; }
+  const v=quickVoice={ctx,mode:useServer?"server":"browser",transcript:"",baseTranscript:"",error:"",sessionError:"",audioStarted:false,speaking:false,
+    released:false,done:false,started:false,ended:false,userCancelled:false,rec:null,recorder:null,stream:null,chunks:[],mime:"",serverFailed:false,restarts:0,
     startRetries:0,startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null,restartTimer:null,queueTimer:null};
   quickLogListening=true;
   // SEM paintQuickLog aqui: re-renderizar destruiria o botão sob o dedo
@@ -758,7 +888,7 @@ function quickStartHold(ctx){
   // quando o Safari abre o microfone e não devolve texto.
   if(quickRecognitionBusy) quickRecognitionDiscard(quickRecognition);
   quickRecognitionQueued=null;
-  quickRecognitionStart(v);
+  if(useServer) quickRecorderStart(v); else quickRecognitionStart(v);
 }
 function bindQuickLog(root,ctx){
   const tabBtn=root.querySelector("#quickLogTab");
@@ -877,7 +1007,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair42" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair42" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair43" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair43" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
