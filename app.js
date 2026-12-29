@@ -391,8 +391,9 @@ function bindBottomNav(){
 // carga. Antes de gravar, confirmação: exercício · série · carga, ✓ ou ✕.
 // Sem treino iniciado, o painel pede para iniciar o próximo sugerido ou
 // outro. Não é o Muse: é registro direto no app, sem sair da tela.
-let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="";
+let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="", quickLogPick="";
 let quickLogRecognition=null, quickLogListening=false, quickLogSaving=false;
+let quickVoice=null; // segurar-para-falar: estado da gravação (Thiago, 2026-12-28)
 const QUICK_NUM_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500};
 function quickNormText(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9.,x\s]/g," ").replace(/\s+/g," ").trim();}
 function quickWordNumber(tokens){
@@ -465,13 +466,26 @@ function quickExerciseDone(ex){
 function quickLogContext(){
   if(!workouts.length||!exercises.length||replacingWorkout) return null;
   const detail=detailExercise?exercises.find(e=>e.name===detailExercise):null;
-  const letter=detail?detail.workout:(workouts.some(w=>w.letter===tab)?tab:"");
-  if(!letter&&tab!=="Resumo"&&tab!=="Treinos") return null;
-  const started=quickStartedLetter();
-  if(!letter&&started) return quickExerciseContext(started,null);
-  if(letter&&quickIsStarted(letter)) return quickExerciseContext(letter,detail);
-  if(letter) return {mode:"start",letter,suggested:nextWorkout().letter};
-  return {mode:"start",letter:"",suggested:nextWorkout().letter};
+  const pageLetter=detail?detail.workout:(workouts.some(w=>w.letter===tab)?tab:"");
+  if(!pageLetter&&tab!=="Resumo"&&tab!=="Treinos") return null;
+  // Fluxo do Thiago (2026-12-28): sempre iniciar o treino primeiro.
+  // Mini-abas escolhem o treino; só depois da iniciação aparece o
+  // exercício (com setinhas vai/volta). Treino já iniciado hoje abre
+  // direto no exercício, mas as mini-abas ficam para trocar/iniciar outro.
+  const suggested=nextWorkout().letter;
+  const letter=(quickLogPick&&workouts.some(w=>w.letter===quickLogPick))?quickLogPick
+    :(pageLetter||quickStartedLetter()||suggested);
+  if(quickIsStarted(letter)){
+    const ctx=quickExerciseContext(letter,letter===pageLetter?detail:null);
+    ctx.suggested=suggested; return ctx;
+  }
+  return {mode:"start",letter,suggested};
+}
+function quickMiniTabs(ctx){
+  return `<div class="quick-mini-tabs" role="tablist" aria-label="Escolher treino">${workouts.map(w=>{
+    const active=w.letter===ctx.letter, started=quickIsStarted(w.letter), sug=w.letter===ctx.suggested;
+    return `<button class="quick-mini-tab${active?" active":""}" data-quick-pick="${esc(w.letter)}" type="button" role="tab" aria-selected="${active}" aria-label="Treino ${esc(w.letter)}${sug?", próximo sugerido":""}${started?", iniciado":""}">${esc(w.letter)}${sug?'<span class="quick-mini-dot" aria-hidden="true"></span>':""}</button>`;
+  }).join("")}</div>`;
 }
 function quickExerciseContext(letter,detail){
   const list=exercises.filter(e=>e.workout===letter).sort((a,b)=>(a.position||0)-(b.position||0));
@@ -493,7 +507,7 @@ function paintQuickLog(force){
   if(!ctx){ quickLogSig=""; return; }
   const sig=[ctx.mode,ctx.letter,ctx.suggested||"",ctx.ex?ctx.ex.name:"",ctx.setNumber||"",
     quickLogPending?quickLogPending.load+"/"+quickLogPending.reps:"",quickLogOpen?"open":"closed",
-    quickLogListening?"listening":""].join("|");
+].join("|");
   if(!force&&sig===quickLogSig) return;
   quickLogSig=sig;
   root.classList.toggle("open",quickLogOpen);
@@ -501,14 +515,13 @@ function paintQuickLog(force){
   if(!quickLogOpen){ root.innerHTML=tabBtn; bindQuickLog(root,ctx); return; }
   let body="";
   if(ctx.mode==="start"){
-    const sug=workouts.find(w=>w.letter===ctx.suggested)||workouts[0];
-    const others=workouts.filter(w=>w.letter!==sug.letter);
+    const isSug=ctx.letter===ctx.suggested;
     body=`<div class="quick-log-head"><div><div class="quick-log-kicker">Registro rápido</div>
       <b class="quick-log-title">Iniciar treino</b></div>
       <button class="quick-log-x" id="quickLogClose" type="button" aria-label="Fechar">×</button></div>
-      <p class="quick-log-sub">Nenhum treino iniciado hoje. Comece pelo próximo sugerido ou escolha outro:</p>
-      <button class="primary quick-log-start" data-quick-start="${esc(sug.letter)}" type="button">Iniciar Treino ${esc(sug.letter)} · próximo sugerido</button>
-      ${others.length?`<div class="quick-log-others"><span>ou outro:</span>${others.map(w=>`<button class="quick-log-chip" data-quick-start="${esc(w.letter)}" type="button">Treino ${esc(w.letter)}</button>`).join("")}</div>`:""}`;
+      ${quickMiniTabs(ctx)}
+      <p class="quick-log-sub">Escolha o treino nas mini-abas e inicie. Depois aparecem os exercícios.${isSug?" Este é o próximo sugerido.":""}</p>
+      <button class="primary quick-log-start" data-quick-start="${esc(ctx.letter)}" type="button">Iniciar Treino ${esc(ctx.letter)}${isSug?" · próximo sugerido":""}</button>`;
   }else if(quickLogPending){
     const p=quickLogPending;
     body=`<div class="quick-log-head"><div><div class="quick-log-kicker">Confirmar registro</div>
@@ -522,17 +535,28 @@ function paintQuickLog(force){
       </div>`;
   }else{
     const ex=ctx.ex;
-    body=`<div class="quick-log-head"><div><div class="quick-log-kicker">Treino ${esc(ctx.letter)} · Série ${ctx.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}${ctx.complete?" · completo":""}</div>
-      <b class="quick-log-title">${esc(ex.name)}</b>
-      <div class="quick-log-sub">${esc(ex.sets_reps||"")}${lastLoadFor(ex)?" · última "+esc(fmtKg(lastLoadFor(ex))):""}</div></div>
-      <button class="quick-log-next" id="quickLogNext" type="button" aria-label="Próximo exercício">›</button>
+    const exIndex=ctx.list.findIndex(e=>e.name===ex.name);
+    body=`<div class="quick-log-head"><div><div class="quick-log-kicker">Treino ${esc(ctx.letter)} · exercício ${exIndex+1} de ${ctx.list.length}</div></div>
       <button class="quick-log-x" id="quickLogClose" type="button" aria-label="Fechar">×</button></div>
+      ${quickMiniTabs(ctx)}
+      <div class="quick-ex-nav">
+        <button class="quick-ex-arrow" id="quickLogPrev" type="button" aria-label="Exercício anterior" ${ctx.list.length<2?"disabled":""}>‹</button>
+        <div class="quick-ex-mid"><b class="quick-log-title">${esc(ex.name)}</b>
+        <div class="quick-log-sub">Série ${ctx.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}${ctx.complete?" · completo":""} · ${esc(ex.sets_reps||"")}${lastLoadFor(ex)?" · última "+esc(fmtKg(lastLoadFor(ex))):""}</div></div>
+        <button class="quick-ex-arrow" id="quickLogNext" type="button" aria-label="Próximo exercício" ${ctx.list.length<2?"disabled":""}>›</button>
+      </div>
+      <div class="quick-voice-pop" id="quickVoicePop" hidden role="status" aria-label="Gravando áudio">
+        <span class="quick-voice-dot" id="quickVoiceDot" aria-hidden="true"></span>
+        <span class="quick-voice-wave" id="quickVoiceWave" aria-hidden="true">${"<i></i>".repeat(24)}</span>
+        <span class="quick-voice-time" id="quickVoiceTime">0:00</span>
+        <p class="quick-voice-text" id="quickVoiceText">Ouvindo… solte para confirmar</p>
+      </div>
       <form class="quick-log-form" id="quickLogForm" novalidate>
-        <button class="quick-log-mic${quickLogListening?" listening":""}" id="quickLogMic" type="button" aria-label="${quickLogListening?"Parar de ouvir":"Registrar carga por voz"}" aria-pressed="${quickLogListening}">${quickMicSVG()}</button>
+        <button class="quick-log-mic" id="quickLogMic" type="button" aria-label="Segure para falar a carga, solte para confirmar" aria-pressed="false">${quickMicSVG()}</button>
         <input id="quickLogInput" type="text" inputmode="decimal" autocomplete="off" maxlength="40" placeholder="Carga (kg) ex.: 42,5" aria-label="Carga em kg">
         <button class="primary quick-log-ok" type="submit">OK</button>
       </form>
-      <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus)}</p>`;
+      <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale a carga. Solte para confirmar.")}</p>`;
   }
   root.innerHTML=tabBtn+`<section class="quick-log-panel" aria-label="Registro rápido de carga">${body}</section>`;
   bindQuickLog(root,ctx);
@@ -541,41 +565,95 @@ function quickSetStatus(msg){
   quickLogStatus=msg||"";
   const el=$("#quickLogStatus"); if(el) el.textContent=quickLogStatus;
 }
-function quickStopVoice(){
-  if(quickLogRecognition){ try{quickLogRecognition.stop()}catch(e){} }
-  quickLogListening=false;
+function quickVoiceCleanup(){
+  if(!quickVoice) return;
+  clearInterval(quickVoice.tick); clearInterval(quickVoice.waveTick); clearTimeout(quickVoice.finishTimer);
+  quickVoice=null; quickLogListening=false;
+  const pop=$("#quickVoicePop"); if(pop) pop.hidden=true;
+  const mic=$("#quickLogMic"); if(mic){ mic.classList.remove("listening"); mic.setAttribute("aria-pressed","false"); }
 }
-function quickStartVoice(ctx){
+function quickStopVoice(){
+  if(quickLogRecognition){ try{quickLogRecognition.abort()}catch(e){} quickLogRecognition=null; }
+  quickVoiceCleanup();
+}
+function quickVoiceErrorMessage(code,audioStarted){
+  if(code==="not-allowed"||code==="service-not-allowed")
+    return "Microfone sem permissão para reconhecer voz. No iPhone: Ajustes > Safari > Microfone (Permitir) e Ajustes > Geral > Teclado > Ativar Ditado. Ou digite a carga.";
+  if(code==="audio-capture") return "O iPhone não entregou o áudio do microfone. Feche outros apps que usam o microfone e tente de novo, ou digite a carga.";
+  if(code==="network") return "Reconhecimento de voz sem rede agora. Tente de novo ou digite a carga.";
+  if(code==="no-speech") return "Não ouvi nada. Segure o microfone, fale a carga perto do aparelho e só então solte.";
+  if(code==="aborted") return "Gravação cancelada. Segure o microfone para falar de novo.";
+  if(audioStarted) return "O microfone abriu, mas o iPhone não devolveu texto (limite do reconhecimento no app da tela principal). Confira Ajustes > Geral > Teclado > Ativar Ditado, tente pelo Safari, ou digite a carga.";
+  return "Não consegui ouvir agora. Segure o microfone para tentar de novo ou digite a carga.";
+}
+function quickVoiceFinalize(){
+  const v=quickVoice; if(!v||v.done) return; v.done=true;
+  const transcript=(v.transcript||"").trim(), ctx=v.ctx, code=v.error, audioStarted=v.audioStarted;
+  quickLogRecognition=null; quickVoiceCleanup();
+  const parsed=transcript?parseQuickLoad(transcript):null;
+  if(parsed&&parsed.load>0&&parsed.load<=2000){
+    quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber};
+    quickLogStatus=""; paintQuickLog(true);
+  }else if(transcript){
+    paintQuickLog(true);
+    quickSetStatus("Não entendi a carga em “"+transcript+"”. Segure o microfone e tente de novo, ou digite.");
+  }else{
+    paintQuickLog(true);
+    quickSetStatus(quickVoiceErrorMessage(code,audioStarted));
+  }
+}
+function quickVoiceRelease(){
+  const v=quickVoice; if(!v||v.released) return; v.released=true;
+  const text=$("#quickVoiceText"); if(text) text.textContent="Entendendo…";
+  if(quickLogRecognition){ try{quickLogRecognition.stop()}catch(e){} }
+  // iPhone às vezes entrega o texto final depois do stop; espera um pouco
+  v.finishTimer=setTimeout(quickVoiceFinalize,1600);
+}
+function quickStartHold(ctx){
+  if(quickVoice) return;
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!SR){ quickSetStatus("Voz não disponível neste navegador. Digite a carga."); return; }
-  if(quickLogListening){ quickStopVoice(); paintQuickLog(true); return; }
+  if(!SR){ quickSetStatus("Voz não disponível neste navegador. No iPhone, abra pelo Safari ou digite a carga."); return; }
   const rec=new SR(); quickLogRecognition=rec;
-  rec.lang="pt-BR"; rec.interimResults=true; rec.continuous=false; rec.maxAlternatives=1;
-  quickLogListening=true; paintQuickLog(true);
-  quickSetStatus("Ouvindo… fale a carga, ex.: “quarenta e dois e meio”.");
+  rec.lang="pt-BR"; rec.interimResults=true; rec.continuous=true; rec.maxAlternatives=1;
+  const v=quickVoice={ctx,transcript:"",error:"",audioStarted:false,speaking:false,released:false,done:false,
+    startedAt:Date.now(),tick:null,waveTick:null,finishTimer:null};
+  quickLogListening=true;
+  // SEM paintQuickLog aqui: re-renderizar destruiria o botão sob o dedo
+  // e mataria o segurar (pointer capture) no meio da gravação.
+  const pop=$("#quickVoicePop"), mic=$("#quickLogMic");
+  if(pop) pop.hidden=false;
+  if(mic){ mic.classList.add("listening"); mic.setAttribute("aria-pressed","true"); }
+  quickSetStatus("Gravando… solte o microfone para confirmar.");
+  const bars=[...document.querySelectorAll("#quickVoiceWave i")];
+  let phase=0;
+  v.waveTick=setInterval(()=>{
+    phase+=1;
+    bars.forEach((b,i)=>{
+      const base=v.speaking?0.85:0.3;
+      const h=Math.max(0.12,Math.min(1,base*(0.45+0.55*Math.abs(Math.sin(phase*0.9+i*0.75)))));
+      b.style.transform="scaleY("+h.toFixed(2)+")";
+    });
+  },90);
+  v.tick=setInterval(()=>{
+    const el=$("#quickVoiceTime"); if(!el) return;
+    const s=Math.floor((Date.now()-v.startedAt)/1000);
+    el.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+    if(s>=20) quickVoiceRelease(); // teto de segurança da gravação
+  },250);
+  rec.onaudiostart=()=>{ v.audioStarted=true; const d=$("#quickVoiceDot"); if(d) d.classList.add("live"); };
+  rec.onspeechstart=()=>{ v.speaking=true; };
+  rec.onspeechend=()=>{ v.speaking=false; };
   rec.onresult=ev=>{
-    let transcript="", final=false;
-    for(const r of ev.results){ transcript+=r[0].transcript; if(r.isFinal) final=true; }
+    let transcript="";
+    for(const r of ev.results) transcript+=r[0].transcript;
+    v.transcript=transcript; v.speaking=true;
     const input=$("#quickLogInput"); if(input) input.value=transcript.trim();
-    if(!final) return;
-    quickLogListening=false;
-    const parsed=parseQuickLoad(transcript);
-    if(parsed&&parsed.load>0&&parsed.load<=2000){
-      quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber};
-      quickLogStatus=""; paintQuickLog(true);
-    }else{
-      paintQuickLog(true);
-      quickSetStatus("Não entendi a carga em “"+transcript.trim()+"”. Tente de novo ou digite.");
-    }
+    const text=$("#quickVoiceText"); if(text&&transcript.trim()) text.textContent="“"+transcript.trim()+"”";
   };
-  rec.onerror=ev=>{
-    quickLogListening=false; paintQuickLog(true);
-    quickSetStatus(ev.error==="not-allowed"||ev.error==="service-not-allowed"
-      ?"Microfone sem permissão. Libere o microfone ou digite a carga."
-      :"Não consegui ouvir agora. Tente de novo ou digite a carga.");
-  };
-  rec.onend=()=>{ if(quickLogListening){ quickLogListening=false; paintQuickLog(true); } };
-  try{ rec.start(); }catch(e){ quickLogListening=false; paintQuickLog(true); quickSetStatus("Não consegui abrir o microfone. Digite a carga."); }
+  rec.onerror=ev=>{ v.error=ev.error||""; if(v.released) quickVoiceFinalize(); };
+  rec.onend=()=>{ if(quickVoice===v&&v.released) quickVoiceFinalize(); };
+  try{ rec.start(); }
+  catch(e){ v.error="audio-capture"; quickVoiceFinalize(); }
 }
 function bindQuickLog(root,ctx){
   const tabBtn=root.querySelector("#quickLogTab");
@@ -595,19 +673,48 @@ function bindQuickLog(root,ctx){
   root.querySelector("#quickLogClose")?.addEventListener("click",()=>{
     quickStopVoice(); quickLogOpen=false; paintQuickLog(true);
   });
+  root.querySelectorAll("[data-quick-pick]").forEach(b=>b.addEventListener("click",()=>{
+    quickStopVoice();
+    quickLogPick=b.dataset.quickPick;
+    quickLogOverride=""; quickLogPending=null; quickLogStatus="";
+    paintQuickLog(true);
+  }));
   root.querySelectorAll("[data-quick-start]").forEach(b=>b.addEventListener("click",()=>{
     const letter=b.dataset.quickStart;
     try{ localStorage.setItem("tga-quick-started",JSON.stringify({date:todayISO(),letter})); }catch(e){}
+    quickLogPick=letter;
     quickLogOverride=""; quickLogPending=null; quickLogStatus=""; quickLogOpen=true;
     if(tab!==letter||detailExercise) goTo(letter); else paintQuickLog(true);
   }));
-  root.querySelector("#quickLogNext")?.addEventListener("click",()=>{
+  const quickStep=dir=>{
     const list=ctx.list||[]; if(list.length<2) return;
+    quickStopVoice();
     const i=list.findIndex(e=>e.name===ctx.ex.name);
-    quickLogOverride=list[(i+1)%list.length].name;
+    quickLogOverride=list[(i+dir+list.length)%list.length].name;
     quickLogPending=null; quickLogStatus=""; paintQuickLog(true);
-  });
-  root.querySelector("#quickLogMic")?.addEventListener("click",()=>quickStartVoice(ctx));
+  };
+  root.querySelector("#quickLogPrev")?.addEventListener("click",()=>quickStep(-1));
+  root.querySelector("#quickLogNext")?.addEventListener("click",()=>quickStep(1));
+  const micBtn=root.querySelector("#quickLogMic");
+  if(micBtn){
+    micBtn.addEventListener("pointerdown",e=>{
+      e.preventDefault();
+      try{ micBtn.setPointerCapture(e.pointerId); }catch(err){}
+      quickStartHold(ctx);
+    });
+    micBtn.addEventListener("pointerup",e=>{ e.preventDefault(); quickVoiceRelease(); });
+    micBtn.addEventListener("pointercancel",()=>{
+      if(quickVoice){ quickVoice.error="aborted"; quickStopVoice(); paintQuickLog(true);
+        quickSetStatus(quickVoiceErrorMessage("aborted",false)); }
+    });
+    micBtn.addEventListener("contextmenu",e=>e.preventDefault());
+    micBtn.addEventListener("keydown",e=>{
+      if((e.key===" "||e.key==="Enter")&&!e.repeat){ e.preventDefault(); quickStartHold(ctx); }
+    });
+    micBtn.addEventListener("keyup",e=>{
+      if(e.key===" "||e.key==="Enter"){ e.preventDefault(); quickVoiceRelease(); }
+    });
+  }
   root.querySelector("#quickLogForm")?.addEventListener("submit",ev=>{
     ev.preventDefault();
     const input=$("#quickLogInput");
@@ -657,7 +764,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair36" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair36" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair37" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair37" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
