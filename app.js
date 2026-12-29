@@ -177,11 +177,15 @@ function countUp(el,target,dur=900,fmt){
   if(!el) return;
   const format=fmt||(v=>String(Math.round(v)));
   if(REDUCED || !target){ el.textContent=format(target); return; }
+  // NumberFlow vanilla (motion-tga.js): métrica inteira rola dígito a
+  // dígito; volume formatado conta com a curva bezier da casa.
+  if(!fmt && window.TGAMotion){ window.TGAMotion.rollNumber(el,target,{duration:dur}); return; }
+  const ease=(window.TGAMotion&&window.TGAMotion.EASE.enter)||(p=>1-Math.pow(1-p,3));
   const t0=performance.now();
   (function frame(t){
-    const p=Math.min(1,(t-t0)/dur), e=1-Math.pow(1-p,3);
-    el.textContent=format(target*e);
-    if(p<1) requestAnimationFrame(frame);
+    const p=Math.min(1,(t-t0)/dur);
+    el.textContent=format(target*ease(p));
+    if(p<1) requestAnimationFrame(frame); else el.textContent=format(target);
   })(t0);
 }
 // Troca de aba/tela: UM movimento só (CSS .view + cascata curta dos cartões).
@@ -364,7 +368,28 @@ function renderBottomNav(){
   });
   const idx=items.findIndex(b=>b.dataset.bottomNav===active);
   nav.classList.toggle("no-active",idx<0);
-  if(!bottomNavSliding && idx>=0) nav.style.setProperty("--nav-pos",String(idx));
+  if(!bottomNavSliding && idx>=0) bottomNavSpringTo(nav,idx);
+}
+// Motion (mola física, motion-tga.js): indicador assenta no item ativo
+// com stiffness/damping, interrompível — deslizar o dedo cancela a mola
+// e o dedo manda. Sem TGAMotion/reduced-motion: posição direta (CSS).
+let bottomNavSpringCancel=null, bottomNavPos=1;
+function bottomNavSpringTo(nav,idx){
+  const current=parseFloat(nav.style.getPropertyValue("--nav-pos"));
+  const from=Number.isFinite(current)?current:bottomNavPos;
+  bottomNavPos=idx;
+  if(bottomNavSpringCancel){ bottomNavSpringCancel(); bottomNavSpringCancel=null; }
+  if(REDUCED || !window.TGAMotion || Math.abs(from-idx)<0.001){
+    nav.classList.remove("nav-spring");
+    nav.style.setProperty("--nav-pos",String(idx));
+    return;
+  }
+  nav.classList.add("nav-spring");
+  bottomNavSpringCancel=window.TGAMotion.springTo({
+    from, to:idx, stiffness:420, damping:36,
+    onUpdate:v=>nav.style.setProperty("--nav-pos",String(v)),
+    onRest:()=>{ bottomNavSpringCancel=null; nav.classList.remove("nav-spring"); }
+  });
 }
 function bottomNavGo(key){
   if(key==="menu"){ openDrawer(); return; }
@@ -392,6 +417,8 @@ function bindBottomNav(){
   nav.addEventListener("pointerdown",e=>{
     if(e.pointerType==="mouse"&&e.button!==0) return;
     pointerId=e.pointerId; bottomNavSliding=true;
+    if(bottomNavSpringCancel){ bottomNavSpringCancel(); bottomNavSpringCancel=null; }
+    nav.classList.remove("nav-spring");
     nav.classList.add("is-sliding");
     try{nav.setPointerCapture(e.pointerId)}catch(err){}
     preview(e.clientX);
@@ -1101,7 +1128,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair46" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair46" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair47" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair47" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>

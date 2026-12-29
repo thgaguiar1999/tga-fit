@@ -1416,3 +1416,15 @@ body:has(.register-slot form) .quick-log{
 /* UX pair45 (stress site inteiro): área visível curta compacta o
    painel da bolinha (mini-abas/status somem, campo+OK visíveis). */
 body.quick-kb-short .quick-mini-tabs,body.quick-kb-short .quick-log-status{display:none}
+
+/* Motion vanilla (Thiago, 2026-12-29): NumberFlow + mola da barra.
+   Dígitos rolando tabulares, sem pular layout; mola JS manda no
+   --nav-pos, transição CSS sai do caminho só durante a mola. */
+.nf{display:inline-flex;font-variant-numeric:tabular-nums;line-height:1}
+.nf-col{display:inline-block;height:1em;overflow:hidden}
+.nf-strip{display:flex;flex-direction:column;will-change:transform}
+.nf-digit{display:block;height:1em;line-height:1;text-align:center}
+.bottom-nav.nav-spring .bottom-nav-indicator{transition:opacity 200ms}
+@media (prefers-reduced-motion:reduce){
+  .nf-strip{transition:none!important}
+}
