@@ -602,6 +602,141 @@ function parseQuickLoad(raw){
   if(wordLoad!==null&&wordLoad>0) return {load:wordLoad,reps};
   return null;
 }
+
+// Bolinha registra técnica (Thiago, 2026-12-29, pair49): exercício com
+// drop/strip/rest pause prescrito NÃO termina nas séries numeradas.
+// A sequência da bolinha é: séries prescritas -> Drop 1, Drop 2... /
+// Strip 1... / Rest pause 1... conforme sets_reps (fonte precisa) ou
+// technique (quando sets_reps não traz a técnica). Rótulo começa com a
+// palavra ("Drop 1") para não poluir contagem de séries/PR/calendário.
+function quickTechniqueSteps(ex){
+  const fromText=txt=>{
+    // Token a token: em "1x6-10 + strip set" o 10 é rep, não 10 strips;
+    // contagem só vale como "+ 2 drop" ou "2 drops" solto.
+    const t=String(txt||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+      .replace(/rest[-\s]*pause/g,"restpause").replace(/(drop|strip)\s*set/g,"$1")
+      .replace(/[^a-z0-9+]/g," ").replace(/\s+/g," ").trim();
+    const tokens=t?t.split(" "):[], steps=[];
+    tokens.forEach((tok,i)=>{
+      const glued=tok.match(/^\+?(\d)(drop|strip|restpause)s?$/); // "+2drop"
+      const kind=glued?(glued[2]==="restpause"?"rest":glued[2])
+        :tok==="restpause"||tok==="restpauses"?"rest"
+        :tok==="drop"||tok==="drops"?"drop":tok==="strip"||tok==="strips"?"strip":null;
+      if(!kind) return;
+      const prev=tokens[i-1]||"", before=tokens[i-2]||"";
+      if(prev==="sem"||prev==="nao"||before==="sem"||before==="nao") return; // "sem drop" não prescreve
+      let n=glued?Number(glued[1]):1;
+      // "série 4 drop" = drop na série 4, não 4 drops: contagem só
+      // depois de "+", no início, após e/com/mais ou após "3x10".
+      const wordCount={dois:2,duas:2,tres:3,quatro:4}[prev];
+      if(wordCount&&(before==="+"||before===""||["e","com","mais"].includes(before))) n=wordCount;
+      else if(/^\d{1,2}$/.test(prev)&&(before==="+"||before===""||["e","com","mais"].includes(before)||/^\d+x\d+$/.test(before))) n=Number(prev);
+      if(n===0) return; // "+ 0 drop" não inventa técnica
+      n=Math.min(6,n);
+      for(let k=0;k<n;k++) steps.push(kind);
+    });
+    return steps;
+  };
+  const inSets=fromText(ex&&ex.sets_reps), inTech=fromText(ex&&ex.technique);
+  if(!inSets.length) return inTech;
+  // sets_reps manda na contagem; técnica que só está no campo
+  // technique (ex.: rest pause) entra no fim, sem duplicar as demais.
+  const present=new Set(inSets), extra=inTech.filter(k=>!present.has(k));
+  return inSets.concat(extra);
+}
+function quickStepLabel(kind,index){
+  return kind==="drop"?"Drop "+index:kind==="strip"?"Strip "+index:"Rest pause "+index;
+}
+function quickDoneTechniqueKeys(ex){
+  const keys=new Set();
+  logs.filter(l=>l.date===todayISO()&&logMatchesExercise(l,ex)).forEach(l=>{
+    const raw=quickNormText(l.set_label);
+    const m=raw.match(/(drop|strip|rest\s*pause|restpause)(?:\s*(\d+))?/);
+    if(m) keys.add((m[1].startsWith("rest")?"rest":m[1])+(m[2]?Number(m[2]):1));
+  });
+  return keys;
+}
+// Passos que faltam hoje, na ordem: séries prescritas que faltam e
+// depois cada drop/strip/rest pause prescrito que ainda não foi feito.
+function quickRemainingSteps(ex){
+  const prescribed=prescribedSets(ex), done=doneSetNumbers(ex), steps=[];
+  if(prescribed){ for(let n=1;n<=prescribed;n++) if(!done.has(n)) steps.push({kind:"set",index:n,label:String(n),display:"Série "+n}); }
+  else if(!done.size) steps.push({kind:"set",index:1,label:"1",display:"Série 1"});
+  const doneTech=quickDoneTechniqueKeys(ex), counters={};
+  quickTechniqueSteps(ex).forEach(kind=>{
+    counters[kind]=(counters[kind]||0)+1;
+    if(!doneTech.has(kind+counters[kind]))
+      steps.push({kind,index:counters[kind],label:quickStepLabel(kind,counters[kind]),display:quickStepLabel(kind,counters[kind])});
+  });
+  return steps;
+}
+function quickExerciseDone(ex){ return quickRemainingSteps(ex).length===0; }
+// Fala/texto composto: "70 drop 40 drop 20", "30 rest pause 30",
+// "drop 40" (já no passo do drop) ou carga simples "42,5".
+// Devolve [{kind,load,reps}] na ordem falada, ou null se incompleto.
+function parseQuickEntries(raw){
+  const s=quickNormText(raw); if(!s) return null;
+  const kw=/\b(drop|strip|rest\s*pause|restpause)(?:\s*set)?s?\b/g;
+  const marks=[]; let m;
+  while((m=kw.exec(s))) marks.push({kind:m[1].startsWith("rest")?"rest":m[1],start:m.index,end:m.index+m[0].length});
+  if(!marks.length){
+    const one=parseQuickLoad(raw);
+    return one?[{kind:"set",load:one.load,reps:one.reps}]:null;
+  }
+  if(marks.length>6) return null;
+  const entries=[];
+  const head=s.slice(0,marks[0].start).trim();
+  if(head){
+    const one=parseQuickLoad(head);
+    if(!one) return null;
+    entries.push({kind:"set",load:one.load,reps:one.reps});
+  }
+  for(let i=0;i<marks.length;i++){
+    const seg=s.slice(marks[i].end,i+1<marks.length?marks[i+1].start:s.length).trim();
+    const one=seg?parseQuickLoad(seg):null;
+    if(!one) return null; // técnica falada sem carga: não inventa
+    entries.push({kind:marks[i].kind,load:one.load,reps:one.reps});
+  }
+  return entries.length?entries:null;
+}
+// Casa cada carga falada com o passo certo que falta (série/drop/
+// strip/rest), sem duplicar rótulo já feito hoje. Técnica falada além
+// do prescrito vira o próximo número (Drop 3), nunca repete o mesmo.
+function quickAssignEntries(ex,parsed){
+  if(!parsed||!parsed.length) return null;
+  const remaining=quickRemainingSteps(ex);
+  const prescribedCount={}, doneKeys=quickDoneTechniqueKeys(ex), used=new Set();
+  quickTechniqueSteps(ex).forEach(k=>{prescribedCount[k]=(prescribedCount[k]||0)+1;});
+  const entries=[];
+  for(const p of parsed){
+    if(!(p.load>0&&p.load<=2000)) return null;
+    let label, display;
+    if(parsed.length===1&&p.kind==="set"&&remaining.length){
+      label=remaining[0].label; display=remaining[0].display; // carga simples cai no passo atual (pode ser Drop 1)
+    }else{
+      const at=remaining.findIndex(st=>st.kind===p.kind&&!used.has(st.label));
+      if(at>=0){ label=remaining[at].label; display=remaining[at].display; }
+      else if(p.kind==="set"){ const n=nextSetNumber(ex); label=String(n); display="Série "+n; }
+      else{
+        let n=(prescribedCount[p.kind]||0)+1;
+        while(doneKeys.has(p.kind+n)||used.has(quickStepLabel(p.kind,n))) n++;
+        label=display=quickStepLabel(p.kind,n);
+      }
+    }
+    if(used.has(label)) return null;
+    used.add(label);
+    // label é o que grava ("3", "Drop 1"); display é só exibição.
+    entries.push({label,display,load:p.load,reps:p.reps||""});
+  }
+  return entries;
+}
+function quickMakePending(ctx,raw){
+  const parsed=parseQuickEntries(raw);
+  const entries=parsed?quickAssignEntries(ctx.ex,parsed):null;
+  if(!entries) return null;
+  return {exName:ctx.ex.name,entries,load:entries[0].load,reps:entries[0].reps,
+    setNumber:ctx.setNumber,transcript:raw};
+}
 function quickStartedLetter(){
   try{
     const v=JSON.parse(localStorage.getItem("tga-quick-started")||"null");
@@ -612,10 +747,6 @@ function quickStartedLetter(){
 }
 function quickIsStarted(letter){
   return !!letter&&(quickStartedLetter()===letter||logs.some(l=>l.date===todayISO()&&l.workout===letter));
-}
-function quickExerciseDone(ex){
-  const prescribed=prescribedSets(ex), done=doneSetNumbers(ex).size;
-  return prescribed?done>=prescribed:done>0;
 }
 function quickLogContext(){
   if(!workouts.length||!exercises.length||replacingWorkout) return null;
@@ -648,7 +779,13 @@ function quickExerciseContext(letter,detail){
   const ex=override||(detail&&!quickExerciseDone(detail)?detail:null)
     ||list.find(e=>!quickExerciseDone(e))||list[list.length-1];
   const prescribed=prescribedSets(ex), setNumber=nextSetNumber(ex);
-  return {mode:"exercise",letter,list,ex,setNumber,prescribed,
+  const remaining=quickRemainingSteps(ex);
+  const step=remaining[0]||{kind:"set",index:setNumber,label:String(setNumber),display:"Série "+setNumber,extra:true};
+  const techTotal=quickTechniqueSteps(ex).filter(k=>k===step.kind).length;
+  const stepLabel=step.kind==="set"
+    ?"Série "+step.index+(prescribed?" de "+prescribed:"")+(step.extra?" (extra)":"")
+    :step.display+(techTotal>1?" de "+techTotal:"");
+  return {mode:"exercise",letter,list,ex,setNumber,prescribed,step,stepLabel,
     complete:list.every(e=>quickExerciseDone(e))};
 }
 // Bolinha arrastável na vertical (Thiago, 2026-12-28): fica onde soltar,
@@ -700,8 +837,8 @@ function paintQuickLog(force){
   root.hidden=!ctx;
   if(!ctx){ quickLogSig=""; return; }
   if(quickLogOpen&&ctx.mode==="exercise") quickTranscribeProbe();
-  const sig=[ctx.mode,ctx.letter,ctx.suggested||"",ctx.ex?ctx.ex.name:"",ctx.setNumber||"",
-    quickLogPending?quickLogPending.load+"/"+quickLogPending.reps:"",quickLogOpen?"open":"closed",
+  const sig=[ctx.mode,ctx.letter,ctx.suggested||"",ctx.ex?ctx.ex.name:"",ctx.stepLabel||ctx.setNumber||"",
+    quickLogPending?(quickLogPending.entries||[]).map(e=>e.label+":"+e.load+"/"+e.reps).join(","):"",quickLogOpen?"open":"closed",
 ].join("|");
   if(!force&&sig===quickLogSig) return;
   quickLogSig=sig;
@@ -724,8 +861,8 @@ function paintQuickLog(force){
       <b class="quick-log-title">${esc(p.exName)}</b></div>
       <button class="quick-log-x" id="quickLogClose" type="button" aria-label="Fechar">×</button></div>
       ${p.transcript?`<p class="quick-log-heard">Ouvi: “${esc(p.transcript)}”</p>`:""}
-      <div class="quick-log-confirm"><span>Série ${p.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}</span>
-      <b>${esc(fmtKg(p.load))}</b><span>${p.reps?esc(p.reps)+" reps":"reps do plano"}</span></div>
+      ${(p.entries||[{label:"Série "+p.setNumber,load:p.load,reps:p.reps}]).map(e=>`<div class="quick-log-confirm"><span>${esc(e.display||e.label)}</span>
+      <b>${esc(fmtKg(e.load))}</b><span>${e.reps?esc(e.reps)+" reps":"reps do plano"}</span></div>`).join("")}
       <div class="quick-log-actions">
         <button class="quick-log-no" id="quickLogNo" type="button" aria-label="Declinar e falar de novo">✕</button>
         <button class="quick-log-yes" id="quickLogYes" type="button" aria-label="Confirmar registro">✓</button>
@@ -739,12 +876,12 @@ function paintQuickLog(force){
       <div class="quick-ex-nav">
         <button class="quick-ex-arrow" id="quickLogPrev" type="button" aria-label="Exercício anterior" ${ctx.list.length<2?"disabled":""}>‹</button>
         <div class="quick-ex-mid"><b class="quick-log-title">${esc(ex.name)}</b>
-        <div class="quick-log-sub">Série ${ctx.setNumber}${ctx.prescribed?" de "+ctx.prescribed:""}${ctx.complete?" · completo":""} · ${esc(ex.sets_reps||"")}${lastLoadFor(ex)?" · última "+esc(fmtKg(lastLoadFor(ex))):""}</div></div>
+        <div class="quick-log-sub">${esc(ctx.stepLabel||("Série "+ctx.setNumber))}${ctx.complete?" · completo":""} · ${esc(ex.sets_reps||"")}${ex.technique?" · "+esc(ex.technique):""}${lastLoadFor(ex)?" · última "+esc(fmtKg(lastLoadFor(ex))):""}</div></div>
         <button class="quick-ex-arrow" id="quickLogNext" type="button" aria-label="Próximo exercício" ${ctx.list.length<2?"disabled":""}>›</button>
       </div>
       <div class="quick-log-form">
         <button class="quick-log-mic" id="quickLogMic" type="button" aria-label="Segure para falar a carga, solte para confirmar" aria-pressed="false">${quickMicSVG()}</button>
-        <input class="quick-log-recognized${quickLogText?" has-text":""}" id="quickLogInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" value="${esc(quickLogText)}" placeholder="Fale ou digite a carga" aria-label="Carga: fale segurando o microfone ou digite e toque OK">
+        <input class="quick-log-recognized${quickLogText?" has-text":""}" id="quickLogInput" type="text" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="80" value="${esc(quickLogText)}" placeholder="${ctx.step&&ctx.step.kind!=="set"?"Carga do "+esc(ctx.step.display):"Fale ou digite a carga"}" aria-label="Carga: fale segurando o microfone ou digite e toque OK">
         <button class="quick-log-ok" id="quickLogOk" type="button" aria-label="Usar carga digitada">OK</button>
       </div>
       <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale, ou toque no campo, digite a carga e toque OK.")}</p>`;
@@ -817,9 +954,9 @@ function quickVoiceFinalize(){
   if(oldRec) quickRecognitionWatchdog=setTimeout(()=>quickRecognitionDiscard(oldRec),1000);
   quickVoiceCleanup();
   if(transcript) quickLogText=transcript; // ditado volta editável p/ corrigir
-  const parsed=transcript?parseQuickLoad(transcript):null;
-  if(parsed&&parsed.load>0&&parsed.load<=2000){
-    quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber,transcript};
+  const pending=transcript?quickMakePending(ctx,transcript):null;
+  if(pending){
+    quickLogPending=pending;
     quickLogStatus=""; paintQuickLog(true);
   }else if(transcript){
     paintQuickLog(true);
@@ -1060,6 +1197,7 @@ function bindQuickLog(root,ctx){
     paintQuickLog(true);
   });
   root.querySelector("#quickLogClose")?.addEventListener("click",()=>{
+    if(quickLogSaving) return;
     quickStopVoice(); quickLogOpen=false; paintQuickLog(true);
   });
   root.querySelectorAll("[data-quick-pick]").forEach(b=>b.addEventListener("click",()=>{
@@ -1088,13 +1226,13 @@ function bindQuickLog(root,ctx){
   const quickSubmitText=()=>{
     const raw=(quickInput?quickInput.value:quickLogText).trim();
     quickLogText=raw;
-    const parsed=raw?parseQuickLoad(raw):null;
-    if(parsed&&parsed.load>0&&parsed.load<=2000){
+    const pending=raw?quickMakePending(ctx,raw):null;
+    if(pending){
       if(quickInput) quickInput.blur(); // fecha teclado antes da confirmação ✓/✕
-      quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber,transcript:raw};
+      quickLogPending=pending;
       quickLogStatus=""; paintQuickLog(true);
     }else{
-      quickSetStatus(raw?"Não entendi a carga em “"+raw+"”. Digite só o número, ex.: 42,5.":"Digite a carga no campo, ex.: 42,5, e toque OK.");
+      quickSetStatus(raw?"Não entendi a carga em “"+raw+"”. Digite a carga, ex.: 42,5 ou 70 drop 40.":"Digite a carga no campo, ex.: 42,5, e toque OK.");
       if(quickInput){ quickInput.focus(); quickInput.select(); }
     }
   };
@@ -1132,6 +1270,7 @@ function bindQuickLog(root,ctx){
     });
   }
   root.querySelector("#quickLogNo")?.addEventListener("click",()=>{
+    if(quickLogSaving) return; // lote gravando: declinar não cancela no meio
     quickStopVoice(); quickLogPending=null;
     quickLogStatus="Declinado. Corrija no campo e toque OK, ou segure o microfone e fale de novo.";
     paintQuickLog(true);
@@ -1141,18 +1280,39 @@ function bindQuickLog(root,ctx){
     if(quickLogSaving||busy||!quickLogPending) return;
     const p=quickLogPending;
     const ex=exercises.find(e=>e.name===p.exName&&e.workout===ctx.letter)||ctx.ex;
-    quickLogSaving=true;
-    try{
-      await saveSet(ex,p.load,p.reps||"",String(p.setNumber),false,{onSaved:()=>{
-        quickStopVoice(); quickLogPending=null; quickLogText="";
-        if(quickExerciseDone(ex)) quickLogOverride="";
-        quickLogStatus="✓ Série "+p.setNumber+" registrada · "+fmtKg(p.load)+".";
-        paintQuickLog(true);
+    const entries=(p.entries&&p.entries.length?p.entries:[{label:String(p.setNumber),load:p.load,reps:p.reps||""}]).slice();
+    let idx=0; const saved=[];
+    const finish=()=>{
+      quickLogSaving=false; quickStopVoice(); quickLogPending=null; quickLogText="";
+      if(quickExerciseDone(ex)) quickLogOverride="";
+      quickLogStatus="✓ Registrado: "+saved.map(e=>(e.display||e.label)+" · "+fmtKg(e.load)).join(" · ")+".";
+      paintQuickLog(true);
+    };
+    const stepSave=async()=>{
+      if(idx>=entries.length){ finish(); return; }
+      quickLogSaving=true;
+      const e=entries[idx], before=idx;
+      const ok=await saveSet(ex,e.load,e.reps||"",e.label,false,{onSaved:()=>{
+        idx++; saved.push(e);
+        // continua fora do saveSet atual (busy já liberado): próxima
+        // entrada do lote, ou fecha listando tudo que gravou.
+        setTimeout(()=>{ if(idx<entries.length) stepSave(); else finish(); },60);
       }});
-      // Carga de mutante: modal abriu e o painel some atrás dele; o
-      // onSaved acima roda se a pessoa confirmar lá. Sem confirmar,
-      // a confirmação ✓/✕ continua aqui para corrigir.
-    }finally{ quickLogSaving=false; }
+      if(!ok&&idx===before){
+        // Mutante (modal aberto) ou erro: para sem duplicar o que já
+        // gravou; confirmação fica só com o que falta. Confirmar no
+        // modal chama o onSaved acima e o lote continua de onde parou.
+        if(quickLogPending===p){ p.entries=entries.slice(idx); p.load=p.entries[0].load; p.reps=p.entries[0].reps; }
+        if(document.querySelector("#mutantConfirm")){
+          // saving segue ligado: ✓ não relança o lote na janela do
+          // modal. Fechar sem confirmar destrava p/ corrigir.
+          const unlock=()=>{ if(idx===before){ quickLogSaving=false; paintQuickLog(true); } };
+          document.querySelector("#modalClose")?.addEventListener("click",unlock);
+          document.querySelector("#modal")?.addEventListener("click",ev=>{ if(ev.target.id==="modal") unlock(); });
+        }else{ quickLogSaving=false; paintQuickLog(true); }
+      }
+    };
+    stepSave();
   });
 }
 
@@ -1170,7 +1330,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair48" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair48" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair49" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair49" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -2646,7 +2806,8 @@ function prescribedSets(ex){
   const seg=s.split("·").map(p=>p.trim()).filter(Boolean);
   if(seg.length>1){
     const heads=seg.map(p=>{const m=p.match(/^(\d{1,2})\s*[x×]/i);return m?Number(m[1]):0});
-    if(heads.every(n=>n>0)) return Math.min(20,heads.reduce((a,b)=>a+b,0));
+    const techOnly=seg.every((p,i)=>heads[i]>0||/drop|strip|rest\s*pause/i.test(p));
+    if(heads.some(n=>n>0)&&techOnly) return Math.min(20,heads.reduce((a,b)=>a+b,0));
   }
   const m=s.match(/(\d{1,2})\s*[x×]/i)||s.match(/(\d{1,2})\s*s[ée]ries/i);
   const n=m?Number(m[1]):0;
@@ -2801,7 +2962,7 @@ function bindExerciseActions(scope){
 
 async function saveSet(ex,load,reps,label,force=false,opts){
   if(busy)return false; reps=clamp(String(reps||"").trim(),30); label=label===null||label===undefined?String(nextSetNumber(ex)):(clamp(String(label).trim(),20)||String(nextSetNumber(ex)));
-  if(!reps) reps=prescribedRepsForSet(ex,/^\d+$/.test(label)?label:nextSetNumber(ex));
+  if(!reps&&/^\d+$/.test(label)) reps=prescribedRepsForSet(ex,label); // drop/rest sem reps falada: vazia
   if(!Number.isFinite(load)||load<=0||load>2000){showBanner("Carga inválida: use um número maior que zero, ex.: 42,5 kg (máx. 2.000 kg).");return false}
   if(!force&&load>mutantThreshold(ex)){
     showModal("Carga de mutante?",`<div class="mutant-wrap">${MUTANT}</div><p><b>${fmtKg(load)}</b> em ${esc(ex.name)} passou do limite de segurança deste exercício.</p><p>Confira se não foi erro de digitação.</p>`,
@@ -2822,10 +2983,10 @@ async function saveSetInner(ex,load,reps,label,opts){
   }else if(!sb){
     logs.push(row); saveLocalData();
   }else{showBanner("Entre na sua conta para registrar.");return false}
-  if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`Série ${esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`); return true; }
+  if(opts&&opts.onSaved){ opts.onSaved({label,load,previousPR}); showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`${/^\d+$/.test(label)?"Série "+esc(label):esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`); return true; }
   render();
   if(previousPR&&load>previousPR) showModal("Novo recorde!",`<div class="pr"><span class="pr-label">${TROPHY} ${esc(ex.name)}</span><b>${fmtKg(load)}</b></div><p>PR anterior: ${fmtKg(previousPR)}. Comemora, mas mantém a técnica.</p>`);
-  else showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`Série ${esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`);
+  else showSuccessPopup(label==="—"?`Sem contar série · ${esc(ex.name)} · ${fmtKg(load)}`:`${/^\d+$/.test(label)?"Série "+esc(label):esc(label)} · ${esc(ex.name)} · ${fmtKg(load)}`);
   return true;
 }
 // Frase motivacional sob o mini-calendário (2026-12-28): sem citação ao
