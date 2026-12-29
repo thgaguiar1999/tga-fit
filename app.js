@@ -391,7 +391,7 @@ function bindBottomNav(){
 // carga. Antes de gravar, confirmação: exercício · série · carga, ✓ ou ✕.
 // Sem treino iniciado, o painel pede para iniciar o próximo sugerido ou
 // outro. Não é o Muse: é registro direto no app, sem sair da tela.
-let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="", quickLogPick="";
+let quickLogOpen=false, quickLogPending=null, quickLogOverride="", quickLogSig="", quickLogStatus="", quickLogPick="", quickLogText="";
 let quickLogListening=false, quickLogSaving=false;
 // Instância NOVA de reconhecimento a cada segurar (Thiago, 2026-12-28,
 // print série 3 "Gravação cancelada"): reutilizar a mesma instância e
@@ -622,9 +622,10 @@ function paintQuickLog(force){
       </div>
       <div class="quick-log-form">
         <button class="quick-log-mic" id="quickLogMic" type="button" aria-label="Segure para falar a carga, solte para confirmar" aria-pressed="false">${quickMicSVG()}</button>
-        <div class="quick-log-recognized" id="quickLogRecognized" role="status" aria-live="polite" aria-label="Carga reconhecida por voz">O que você falar aparece aqui</div>
+        <input class="quick-log-recognized${quickLogText?" has-text":""}" id="quickLogInput" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" value="${esc(quickLogText)}" placeholder="Fale ou digite a carga" aria-label="Carga: fale segurando o microfone ou digite e toque OK">
+        <button class="quick-log-ok" id="quickLogOk" type="button" aria-label="Usar carga digitada">OK</button>
       </div>
-      <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale a carga. Solte para confirmar.")}</p>`;
+      <p class="quick-log-status" id="quickLogStatus" aria-live="polite">${esc(quickLogStatus||"Segure o microfone e fale, ou toque no campo, digite a carga e toque OK.")}</p>`;
   }
   root.innerHTML=tabBtn+`<section class="quick-log-panel" aria-label="Registro rápido de carga">${body}</section>`;
   bindQuickLog(root,ctx);
@@ -685,13 +686,14 @@ function quickVoiceFinalize(){
   const oldRec=v.rec; clearTimeout(quickRecognitionWatchdog);
   if(oldRec) quickRecognitionWatchdog=setTimeout(()=>quickRecognitionDiscard(oldRec),1000);
   quickVoiceCleanup();
+  if(transcript) quickLogText=transcript; // ditado volta editável p/ corrigir
   const parsed=transcript?parseQuickLoad(transcript):null;
   if(parsed&&parsed.load>0&&parsed.load<=2000){
     quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber,transcript};
     quickLogStatus=""; paintQuickLog(true);
   }else if(transcript){
     paintQuickLog(true);
-    quickSetStatus("Não entendi a carga em “"+transcript+"”. Segure o microfone e tente de novo, ou fale de novo.");
+    quickSetStatus("Não entendi a carga em “"+transcript+"”. Corrija no campo e toque OK, ou fale de novo.");
   }else if(v.serverFailed){
     // Fallback honesto: nada foi registrado; próxima segurada usa a voz
     // do navegador (fluxo das séries seguintes intacto).
@@ -805,8 +807,8 @@ function quickRecognitionStart(v){
     let session="";
     for(const r of ev.results) session+=r[0].transcript;
     v.transcript=((v.baseTranscript||"")+" "+session).trim(); v.speaking=true;
-    const shown=$("#quickLogRecognized");
-    if(shown&&v.transcript){ shown.textContent="“"+v.transcript+"”"; shown.classList.add("has-text"); }
+    const shown=$("#quickLogInput");
+    if(shown&&v.transcript){ shown.value=v.transcript; quickLogText=v.transcript; shown.classList.add("has-text"); }
     const text=$("#quickVoiceText"); if(text&&v.transcript) text.textContent="“"+v.transcript+"”";
   };
   rec.onerror=ev=>{
@@ -861,10 +863,12 @@ function quickStartHold(ctx){
   quickLogListening=true;
   // SEM paintQuickLog aqui: re-renderizar destruiria o botão sob o dedo
   // e mataria o segurar (pointer capture) no meio da gravação.
-  const pop=$("#quickVoicePop"), mic=$("#quickLogMic"), shown=$("#quickLogRecognized");
+  const pop=$("#quickVoicePop"), mic=$("#quickLogMic"), shown=$("#quickLogInput");
+  if(shown&&document.activeElement===shown) shown.blur(); // teclado fecha: caixa de áudio nunca sob o campo/teclado
   if(pop) pop.hidden=false;
   if(mic){ mic.classList.add("listening"); mic.setAttribute("aria-pressed","true"); }
-  if(shown){ shown.textContent="Ouvindo…"; shown.classList.remove("has-text"); }
+  quickLogText="";
+  if(shown){ shown.value=""; shown.placeholder="Ouvindo…"; shown.classList.remove("has-text"); }
   quickSetStatus("Gravando… solte o microfone para confirmar.");
   const bars=[...document.querySelectorAll("#quickVoiceWave i")];
   let phase=0;
@@ -931,14 +935,14 @@ function bindQuickLog(root,ctx){
   root.querySelectorAll("[data-quick-pick]").forEach(b=>b.addEventListener("click",()=>{
     quickStopVoice();
     quickLogPick=b.dataset.quickPick;
-    quickLogOverride=""; quickLogPending=null; quickLogStatus="";
+    quickLogOverride=""; quickLogPending=null; quickLogStatus=""; quickLogText="";
     paintQuickLog(true);
   }));
   root.querySelectorAll("[data-quick-start]").forEach(b=>b.addEventListener("click",()=>{
     const letter=b.dataset.quickStart;
     try{ localStorage.setItem("tga-quick-started",JSON.stringify({date:todayISO(),letter})); }catch(e){}
     quickLogPick=letter;
-    quickLogOverride=""; quickLogPending=null; quickLogStatus=""; quickLogOpen=true;
+    quickLogOverride=""; quickLogPending=null; quickLogStatus=""; quickLogText=""; quickLogOpen=true;
     if(tab!==letter||detailExercise) goTo(letter); else paintQuickLog(true);
   }));
   const quickStep=dir=>{
@@ -946,10 +950,37 @@ function bindQuickLog(root,ctx){
     quickStopVoice();
     const i=list.findIndex(e=>e.name===ctx.ex.name);
     quickLogOverride=list[(i+dir+list.length)%list.length].name;
-    quickLogPending=null; quickLogStatus=""; paintQuickLog(true);
+    quickLogPending=null; quickLogStatus=""; quickLogText=""; paintQuickLog(true);
   };
   root.querySelector("#quickLogPrev")?.addEventListener("click",()=>quickStep(-1));
   root.querySelector("#quickLogNext")?.addEventListener("click",()=>quickStep(1));
+  const quickInput=root.querySelector("#quickLogInput");
+  const quickSubmitText=()=>{
+    const raw=(quickInput?quickInput.value:quickLogText).trim();
+    quickLogText=raw;
+    const parsed=raw?parseQuickLoad(raw):null;
+    if(parsed&&parsed.load>0&&parsed.load<=2000){
+      if(quickInput) quickInput.blur(); // fecha teclado antes da confirmação ✓/✕
+      quickLogPending={exName:ctx.ex.name,load:parsed.load,reps:parsed.reps,setNumber:ctx.setNumber,transcript:raw};
+      quickLogStatus=""; paintQuickLog(true);
+    }else{
+      quickSetStatus(raw?"Não entendi a carga em “"+raw+"”. Digite só o número, ex.: 42,5.":"Digite a carga no campo, ex.: 42,5, e toque OK.");
+      if(quickInput){ quickInput.focus(); quickInput.select(); }
+    }
+  };
+  if(quickInput){
+    quickInput.addEventListener("input",()=>{
+      quickLogText=quickInput.value;
+      quickInput.classList.toggle("has-text",!!quickInput.value.trim());
+    });
+    // Ao clicar, campo visível acima do teclado: kb-open ancora o painel
+    // em bottom:var(--kb) e a rolagem global confere em etapas (iPhone).
+    quickInput.addEventListener("focus",()=>{ syncKeyboardInset(); scheduleFieldVisible(quickInput); });
+    quickInput.addEventListener("keydown",e=>{
+      if(e.key==="Enter"){ e.preventDefault(); quickSubmitText(); }
+    });
+  }
+  root.querySelector("#quickLogOk")?.addEventListener("click",quickSubmitText);
   const micBtn=root.querySelector("#quickLogMic");
   if(micBtn){
     micBtn.addEventListener("pointerdown",e=>{
@@ -971,7 +1002,7 @@ function bindQuickLog(root,ctx){
   }
   root.querySelector("#quickLogNo")?.addEventListener("click",()=>{
     quickStopVoice(); quickLogPending=null;
-    quickLogStatus="Declinado. Segure o microfone e fale de novo.";
+    quickLogStatus="Declinado. Corrija no campo e toque OK, ou segure o microfone e fale de novo.";
     paintQuickLog(true);
   });
   root.querySelector("#quickLogYes")?.addEventListener("click",async()=>{
@@ -981,7 +1012,7 @@ function bindQuickLog(root,ctx){
     quickLogSaving=true;
     try{
       await saveSet(ex,p.load,p.reps||"",String(p.setNumber),false,{onSaved:()=>{
-        quickStopVoice(); quickLogPending=null;
+        quickStopVoice(); quickLogPending=null; quickLogText="";
         if(quickExerciseDone(ex)) quickLogOverride="";
         quickLogStatus="✓ Série "+p.setNumber+" registrada · "+fmtKg(p.load)+".";
         paintQuickLog(true);
@@ -1007,7 +1038,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair43" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair43" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair44" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair44" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
