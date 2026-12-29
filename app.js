@@ -399,7 +399,7 @@ let quickLogListening=false, quickLogSaving=false;
 // a 2ª/3ª série recebia erro "aborted". Se a sessão anterior ainda está
 // encerrando, a próxima entra na fila e começa no onend dela (ou após
 // 900ms, com instância nova; handlers velhos são ignorados por sessão).
-let quickRecognition=null, quickRecognitionBusy=false, quickRecognitionQueued=null;
+let quickRecognition=null, quickRecognitionBusy=false, quickRecognitionQueued=null, quickRecognitionGen=0, quickRecognitionWatchdog=null;
 let quickVoice=null; // segurar-para-falar: estado da gravação (Thiago, 2026-12-28)
 const QUICK_NUM_WORDS={zero:0,um:1,uma:1,dois:2,duas:2,tres:3,quatro:4,cinco:5,seis:6,sete:7,oito:8,nove:9,dez:10,onze:11,doze:12,treze:13,quatorze:14,catorze:14,quinze:15,dezesseis:16,dezessete:17,dezoito:18,dezenove:19,vinte:20,trinta:30,quarenta:40,cinquenta:50,sessenta:60,setenta:70,oitenta:80,noventa:90,cem:100,cento:100,duzentos:200,trezentos:300,quatrocentos:400,quinhentos:500};
 function quickNormText(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9.,x\s]/g," ").replace(/\s+/g," ").trim();}
@@ -594,12 +594,22 @@ function quickVoiceCleanup(){
   const pop=$("#quickVoicePop"); if(pop) pop.hidden=true;
   const mic=$("#quickLogMic"); if(mic){ mic.classList.remove("listening"); mic.setAttribute("aria-pressed","false"); }
 }
+function quickRecognitionDiscard(rec){
+  // Novo input de verdade: desliga TODOS os handlers da sessão velha e
+  // solta a referência. No iPhone, sessão anterior ainda "encerrando"
+  // (onend que nunca vem) deixava busy=true e a 2ª emissão nascia via
+  // timer, fora do gesto do dedo — o Safari abre o mic mas não devolve
+  // texto. Descartar aqui permite start() síncrono no pointerdown.
+  if(!rec) return;
+  rec.onaudiostart=rec.onspeechstart=rec.onspeechend=rec.onresult=rec.onerror=rec.onend=null;
+  if(quickRecognition===rec){ quickRecognition=null; quickRecognitionBusy=false; }
+}
 function quickStopVoice(){
   // Cancelamento explícito (fechar/declinar/salvar): único lugar com
   // abort(). A instância é descartada; nunca reutilizada na próxima série.
   quickRecognitionQueued=null;
   if(quickVoice) quickVoice.userCancelled=true;
-  if(quickRecognition&&quickRecognitionBusy){ try{quickRecognition.abort()}catch(e){} }
+  if(quickRecognition&&quickRecognitionBusy){ const old=quickRecognition; try{old.abort()}catch(e){} quickRecognitionDiscard(old); }
   quickVoiceCleanup();
 }
 function quickVoiceErrorMessage(code,audioStarted){
@@ -618,6 +628,11 @@ function quickVoiceFinalize(){
   // fazia a próxima série nascer "cancelada" no iPhone. Só stop() se
   // ainda estiver aberta; a instância é descartada de qualquer jeito.
   if(v.rec&&!v.ended){ try{v.rec.stop()}catch(e){} }
+  // Watchdog: se o onend da sessão velha não vier em 1s (iPhone às
+  // vezes não entrega), descarta à força — a próxima emissão nunca
+  // herda busy/handlers desta.
+  const oldRec=v.rec; clearTimeout(quickRecognitionWatchdog);
+  if(oldRec) quickRecognitionWatchdog=setTimeout(()=>quickRecognitionDiscard(oldRec),1000);
   quickVoiceCleanup();
   const parsed=transcript?parseQuickLoad(transcript):null;
   if(parsed&&parsed.load>0&&parsed.load<=2000){
@@ -648,6 +663,7 @@ function quickRecognitionStart(v){
   // Instância nova a cada sessão: no Safari, reusar a anterior (ainda
   // mais após abort) devolve "aborted" para a série seguinte.
   const rec=new SR();
+  const gen=++quickRecognitionGen; v.gen=gen;
   v.rec=rec; v.started=true; v.ended=false; v.sessionError="";
   quickRecognition=rec; quickRecognitionBusy=true;
   quickRecognition.lang="pt-BR"; quickRecognition.interimResults=true;
@@ -675,7 +691,8 @@ function quickRecognitionStart(v){
   };
   rec.onend=()=>{
     v.ended=true;
-    if(quickRecognition===rec) quickRecognitionBusy=false;
+    if(gen!==quickRecognitionGen) return; // sessão velha: ignora tudo
+    quickRecognitionDiscard(rec);
     const queued=quickRecognitionQueued; quickRecognitionQueued=null;
     if(queued&&queued!==v&&quickVoice===queued&&!queued.released&&!queued.done){
       clearTimeout(queued.queueTimer); quickRecognitionStart(queued); return;
@@ -689,13 +706,12 @@ function quickRecognitionStart(v){
       v.restarts+=1; v.baseTranscript=v.transcript||"";
       v.restartTimer=setTimeout(()=>{
         if(quickVoice===v&&!v.released&&!v.done&&!v.userCancelled) quickRecognitionStart(v);
-      },250);
+      },Math.min(400*v.restarts,1600)); // backoff: Safari limita sessões seguidas
     }else{ v.error=v.error||v.sessionError||"no-speech"; quickVoiceFinalize(); }
   };
   try{ rec.start(); }
   catch(e){
-    v.ended=true;
-    if(quickRecognition===rec) quickRecognitionBusy=false;
+    v.ended=true; quickRecognitionDiscard(rec);
     if(quickVoice===v&&!v.released&&v.startRetries<3){
       v.startRetries+=1;
       v.restartTimer=setTimeout(()=>{
@@ -736,19 +752,13 @@ function quickStartHold(ctx){
     el.textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
     if(s>=20) quickVoiceRelease(); // teto de segurança da gravação
   },250);
-  if(quickRecognitionBusy){
-    // Sessão anterior ainda encerrando (ex.: série seguinte logo após
-    // confirmar): pede stop (nunca abort) e entra na fila; o onend
-    // dela inicia esta. Se o onend não vier em 900ms, começa mesmo
-    // assim com instância nova — handlers velhos são ignorados.
-    quickRecognitionQueued=v;
-    if(quickRecognition){ try{ quickRecognition.stop(); }catch(e){} }
-    v.queueTimer=setTimeout(()=>{
-      if(quickRecognitionQueued===v&&quickVoice===v&&!v.released&&!v.done){
-        quickRecognitionQueued=null; quickRecognitionStart(v);
-      }
-    },900);
-  }else quickRecognitionStart(v);
+  // Sessão anterior já finalizada mas busy travado (onend perdido no
+  // iPhone): descarta AGORA, dentro do gesto, e a nova emissão é um
+  // input limpo com start() síncrono — nunca via timer/fila, que é
+  // quando o Safari abre o microfone e não devolve texto.
+  if(quickRecognitionBusy) quickRecognitionDiscard(quickRecognition);
+  quickRecognitionQueued=null;
+  quickRecognitionStart(v);
 }
 function bindQuickLog(root,ctx){
   const tabBtn=root.querySelector("#quickLogTab");
@@ -867,7 +877,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair41" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair41" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair42" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair42" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
