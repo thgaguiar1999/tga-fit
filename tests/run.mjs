@@ -384,7 +384,7 @@ test("reps padrão: sem reps usa referência da série prescrita (site e chave)"
   assert.equal(prescribedRepsForSet({sets_reps:"2x15-20 (30s) · 2x8-12 (90s)"}, 3), "8-12");
   assert.equal(prescribedRepsForSet({sets_reps:"3x RM (máx. reps)"}, 1), "RM");
   assert.equal(prescribedRepsForSet({sets_reps:""}, 1), "");
-  assert.ok(app.includes('if(!reps) reps=prescribedRepsForSet'), "site preenche só sem reps");
+  assert.ok(app.includes("if(!reps&&/^\\d+$/.test(label)) reps=prescribedRepsForSet"), "site preenche reps só em série numerada, drop/rest vazia");
   const schema = read("supabase/schema.sql");
   assert.ok(schema.includes("tga_prescribed_reps"), "RPC chave tem helper");
   assert.ok(schema.includes("if v_reps is null then"), "chave preenche só sem reps");
@@ -401,7 +401,7 @@ test("cabeçalho: TGA FIT Archivo Black branco/cobalto margeado esquerda, sem s�
   assert.ok(css.includes("@keyframes brand-rise") && css.includes("translateY(16px)") && css.includes("brand-shine") && appJs.includes("<i>T</i><i>G</i><i>A</i>") && css.includes("prefers-reduced-motion:reduce"), "margeado esquerda, não centralizado");
   assert.ok(/\.brand\{[^}]*color:var\(--ink\)/.test(css), "TGA branco no escuro");
   assert.ok(css.includes('.brand span{color:#1763ff}'), "FIT cobalto");
-  assert.ok(html.includes('?v=pair48'), "cache pair48");
+  assert.ok(html.includes('?v=pair50'), "cache pair50");
 });
 
 test("motion site inteiro: telas/cards/listas/drawer/modal um movimento sem bounce", () => {
@@ -508,7 +508,7 @@ test("anti-slop: skills novas aplicadas sem redesenhar (2026-12-28)", () => {
   assert.ok(css.includes("grid-template-columns:repeat(7,minmax(0,1fr))"), "Hallmark: grades minmax");
   assert.ok(css.includes(".bm-kicker,.chart-chip small"), "sem eyebrow caixa-alta");
   assert.ok(css.includes("max-width:65ch"), "texto até 65ch");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
 });
 
 test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
@@ -519,7 +519,7 @@ test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
   assert.ok(css.includes(".sheet{padding-bottom:calc(16px + var(--kb))}"), "modal acima do teclado");
   assert.ok(app.includes('document.addEventListener("focusin"'), "focusin em todo campo");
   assert.ok(app.includes("visualViewport"), "mede teclado pelo visualViewport");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
   // Unidade: lógica de rolagem extraída do app, com teclado aberto/fechado.
   const src = app.slice(app.indexOf("function isEditableField"),
     app.indexOf("function scheduleFieldVisible"));
@@ -556,7 +556,7 @@ test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
 
 test("motivacional: frase rotativa sob o calendário, sem citação antiga (2026-12-28)", () => {
   const html = read("index.html"), css = read("styles.css");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
   // Citações removidas, sem simples troca de palavra.
   assert.ok(!/ofensiva/i.test(app), "sem citação no app");
   assert.ok(!app.includes("semanas de constância"), "sem renomear métrica");
@@ -598,7 +598,7 @@ test("diretrizes design X: escala, sem cápsula geral, sem glow (2026-12-28)", (
   assert.ok(block.includes(".tab.active{font-weight:800;text-decoration:underline"), "estado não só cor");
   assert.ok(block.includes("width:36px;height:36px"), "ícone padronizado");
   assert.ok(design.includes("Cantos arredondados"), "regras no DESIGN.md");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
 });
 
 test("técnica 3/7: definição simples e correta", () => {
@@ -620,7 +620,7 @@ test("conexão ética: Muse direto hoje, outras IA copiar/colar", () => {
 
 test("botão Muse via WhatsApp: ícones menores SVG sólido cobalto, formas oficiais separadas, abre fluxo existente", () => {
   const css = read("styles.css");
-  assert.ok(app.includes('drawer-claude-whatsapp') && app.includes('src="muse-icon.svg?v=pair48"') && app.includes('src="whatsapp-icon.svg?v=pair48"'), "ícones Muse+WhatsApp cache pair48");
+  assert.ok(app.includes('drawer-claude-whatsapp') && app.includes('src="muse-icon.svg?v=pair50"') && app.includes('src="whatsapp-icon.svg?v=pair50"'), "ícones Muse+WhatsApp cache pair48");
   const museSvg=read("muse-icon.svg"), whatsSvg=read("whatsapp-icon.svg");
   assert.ok(museSvg.includes('fill="#1763FF"') && whatsSvg.includes('fill="#1763FF"'), "SVG cor sólida cobalto da casa");
   assert.ok(!/gradient/i.test(museSvg+whatsSvg) && !whatsSvg.includes("#60D669") && !museSvg.includes("#0082FB"), "sem gradiente nem cor fora do design");
@@ -668,7 +668,7 @@ test("barra inferior flutuante: ordem, deslizar acende, some na interação", ()
   assert.ok(html.includes("<span>Início</span>") && !html.includes("<span>Resumo</span>"), "Resumo renomeado Início");
   assert.ok(app.includes("function renderTreinos()") && app.includes("Próximo sugerido") && app.includes("workout-card${sug?"), "todos treinos, próximo destacado");
   assert.ok(app.includes('aria-current","page"'), "estado acessível, não só cor");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
 });
 
 test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou outro", () => {
@@ -712,8 +712,8 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
   assert.ok(css.includes(".quick-ex-nav,.quick-ex-arrow,.quick-mini-tab{animation:none"), "reduced-motion cobre bolinha");
   // confirmação exercício/série/carga antes de gravar; ✕ corrige sem gravar
   assert.ok(app.includes("Confirmar registro") && app.includes('id="quickLogYes"') && app.includes('id="quickLogNo"'), "✓/✕");
-  assert.ok(app.includes("quickLogPending={exName:ctx.ex.name"), "pendente antes de salvar");
-  assert.ok(app.includes("await saveSet(ex,p.load"), "✓ reaproveita saveSet (mutante/PR/sync)");
+  assert.ok(app.includes("quickMakePending(ctx,transcript)") && app.includes("quickMakePending(ctx,raw)"), "pendente antes de salvar (voz e texto)");
+  assert.ok(app.includes("await saveSet(ex,e.load,e.reps"), "✓ reaproveita saveSet por entrada (mutante/PR/sync)");
   // exercício atual = primeiro incompleto; série = próxima numerada
   assert.ok(app.includes("list.find(e=>!quickExerciseDone(e))"), "próximo exercício incompleto");
   assert.ok(app.includes("setNumber=nextSetNumber(ex)"), "série atual automática");
@@ -731,12 +731,12 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
   assert.ok(css.includes("body.drawer-open .quick-log"), "some com drawer");
   assert.ok(css.includes("body.quick-typing .quick-log-panel"), "acima do teclado");
   assert.ok(app.includes('classList.toggle("kb-open", kb>0)'), "classe do teclado");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
   // Campo da carga editável de novo (Thiago, 2026-12-28, última do dia):
   // ditado cai no input, tocar abre teclado com painel acima dele
   // (kb-open + max-height), OK/Enter vai para a confirmação ✓/✕, e o
   // texto da caixa de áudio fica no fluxo dela, sem sobrepor o campo.
-  assert.ok(app.includes('id="quickLogInput"') && app.includes('inputmode="decimal"'), "campo texto editável");
+  assert.ok(app.includes('id="quickLogInput"') && app.includes('inputmode="text"'), "campo texto editável (letras p/ '70 drop 40')");
   assert.ok(app.includes('id="quickLogOk"') && app.includes("quickSubmitText"), "OK usa carga digitada");
   assert.ok(app.includes("shown.value=v.transcript"), "ditado preenche o campo editável");
   assert.ok(app.includes("if(transcript) quickLogText=transcript"), "transcrição preservada p/ corrigir");
@@ -757,7 +757,7 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
   assert.ok(app.includes('visualViewport.addEventListener("scroll"'), "deslocamento da área visível atualiza âncora");
   assert.ok(app.includes("if(isQuickInput(el)) return;"), "campo da bolinha nunca rola a página");
   assert.ok(app.includes("const typing=isQuickInput(document.activeElement)") && app.includes('classList.toggle("quick-typing", typing)'), "quick-typing só com campo da bolinha focado");
-  assert.ok(app.includes("Ouvi:") && app.includes("transcript}"), "pendente mostra o que ouviu");
+  assert.ok(app.includes("Ouvi:") && app.includes("esc(p.transcript)"), "pendente mostra o que ouviu");
   assert.ok(app.includes("Declinado. Corrija no campo e toque OK"), "✕ declina e fala de novo");
   // Todas as séries aceitam áudio (print Thiago série 3, 2026-12-28:
   // "Gravação cancelada"): instância NOVA por segurar, sem abort ao
@@ -795,7 +795,7 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
 test("transcrição servidor Groq: MediaRecorder + fallback navegador (pair43)", () => {
   const html = read("index.html");
   const fn = read("supabase/functions/tga-transcribe/index.ts");
-  assert.ok(html.includes("?v=pair48"), "cache pair48");
+  assert.ok(html.includes("?v=pair50"), "cache pair50");
   // cliente: segurar grava (iOS audio/mp4), soltar envia pra função
   assert.ok(app.includes("new MediaRecorder(stream"), "segurar grava MediaRecorder");
   assert.ok(app.includes('"audio/mp4"') && app.includes("MediaRecorder.isTypeSupported"), "iOS audio/mp4 primeiro");
@@ -806,8 +806,8 @@ test("transcrição servidor Groq: MediaRecorder + fallback navegador (pair43)",
   assert.ok(app.includes('"x-tga-exercise":encodeURIComponent'), "exercício atual no header (acento seguro)");
   // resposta ok cai no mesmo parseQuickLoad -> confirmação ✓/✕ existente
   assert.ok(app.includes('data.status!=="ok"') && app.includes("v.transcript=String(data.text"), "ok vira transcript");
-  assert.ok(app.includes("const parsed=transcript?parseQuickLoad(transcript):null"), "parseQuickLoad reaproveitado");
-  assert.ok(app.includes("quickLogPending={exName:ctx.ex.name"), "✓/✕ existente, nada grava sem confirmar");
+  assert.ok(app.includes("quickMakePending(ctx,transcript)"), "parseQuickLoad reaproveitado");
+  assert.ok(app.includes("return {exName:ctx.ex.name,entries"), "✓/✕ existente, nada grava sem confirmar");
   // fallback: sondagem 503 antes de gravar + erro/sem MediaRecorder/sem permissão
   assert.ok(app.includes("quickTranscribeProbe") && app.includes('res.status===400?"ready":"unavailable"'), "sondagem: 503 sem chave não gasta a fala");
   assert.ok(app.includes("quickCanRecordServer") && app.includes('typeof MediaRecorder!=="undefined"'), "sem MediaRecorder = voz do navegador");
@@ -896,9 +896,10 @@ test("motion vanilla pair48: bezier, mola e NumberFlow sem React", () => {
   assert.ok(app.includes("window.TGAMotion.EASE.enter"), "volume com bezier da casa");
   assert.ok(app.includes("function bottomNavSpringTo(nav,idx)"), "mola do indicador");
   assert.ok(app.includes("stiffness:330, damping:25"), "mola firme, sem balanço exagerado");
-  assert.ok(index.includes('src="motion-tga.js?v=pair48"'), "motion carregado antes do app");
+  assert.ok(index.includes('src="motion-tga.js?v=pair50"'), "motion carregado antes do app");
   assert.ok(index.indexOf("motion-tga.js") < index.indexOf("app.js"), "ordem de carga");
   assert.ok(css.includes(".nf-col{display:inline-block;height:1em;overflow:hidden}"), "dígito rolando clipado");
+  assert.ok(css.includes(".metric .nf span{font-size:inherit;color:inherit}"), "regressão 2026-12-31: dígito NumberFlow não encolhe pelo .metric span");
   assert.ok(css.includes(".bottom-nav.nav-spring .bottom-nav-indicator{transition:opacity 200ms}"), "CSS não briga com a mola");
   assert.ok(read("THIRD-PARTY.md").includes("MIT"), "licenças registradas");
   // nada de React/catálogo pesado no cliente
@@ -921,7 +922,86 @@ test("pair48: barra sem tremida + motion ampliado clean", () => {
   assert.ok(app.includes("Toolbar do Safari colapsando"), "resize vv guardado");
   assert.ok(app.includes('el.classList.remove("reveal")'), "IO falhando não esconde conteúdo");
   assert.ok(css.includes(".top .sub{color:var(--muted)}"), "v3.0 legível no claro");
-  assert.ok(index.includes("?v=pair48"), "cache pair48");
+
+  assert.ok(index.includes("?v=pair50"), "cache pair50");
+});
+
+
+test("pair49 regressão bolinha: drop/strip/rest pause após séries, fala composta, sem duplicar", () => {
+  // Bug Thiago 2026-12-29: bolinha só pedia séries prescritas e os
+  // drops do Treino D (Desenvolvimento/Elevação frontal) não registravam.
+  const code = [
+    sliceBetween("const QUICK_NUM_WORDS", "function quickStartedLetter"),
+    sliceBetween("function nextSetNumber", "function setProgressHTML"),
+    "return {parseQuickEntries,quickTechniqueSteps,quickRemainingSteps,quickExerciseDone,quickAssignEntries};",
+  ].join("\n");
+  const logs = [];
+  const fn = new Function("logs", "todayISO", "logMatchesExercise", code);
+  const q = fn(logs, () => "2026-12-29", (l, ex) => l.exercise_name === ex.name);
+  const dev = { name: "Desenvolvimento", sets_reps: "1x15-20 · 1x10-15 · 1x8-12 · 1x6-10 + 1 drop + 1 rest pause", technique: "Progressão de carga + drop + rest pause" };
+  const front = { name: "Elevação frontal corda", sets_reps: "1x10-15 · 1x8-12 · 1x6-10 + 2 drop", technique: "Progressão de carga e drop" };
+  const pant = { name: "Panturrilha sentada", sets_reps: "4x8-12 + 2 rest pause", technique: "Pico de contração 2s e rest pause" };
+  const strip = { name: "Supino inclinado", sets_reps: "1x15-20 · 1x10-15 · 1x8-12 · 1x6-10 + strip set", technique: "strip set" };
+  const voador = { name: "Voador", sets_reps: "3x8-12", technique: "Pico de contração 2s e rest pause" };
+  const plain = { name: "Elevação lateral", sets_reps: "3x8-12", technique: "Reps parciais após a falha" };
+  assert.deepEqual(q.quickTechniqueSteps(dev), ["drop", "rest"]);
+  assert.deepEqual(q.quickTechniqueSteps(front), ["drop", "drop"]);
+  assert.deepEqual(q.quickTechniqueSteps(pant), ["rest", "rest"]);
+  assert.deepEqual(q.quickTechniqueSteps(strip), ["strip"]);
+  assert.deepEqual(q.quickTechniqueSteps(voador), ["rest"], "técnica sem sets_reps conta 1");
+  assert.deepEqual(q.quickTechniqueSteps(plain), []);
+  const labels = ex => q.quickRemainingSteps(ex).map(s => s.label);
+  assert.deepEqual(q.quickRemainingSteps(dev).map(s => s.display), ["Série 1", "Série 2", "Série 3", "Série 4", "Drop 1", "Rest pause 1"]);
+  const log = (ex, label, load) => logs.push({ date: "2026-12-29", exercise_name: ex.name, set_label: label, load_kg: load });
+  ["1", "2", "3", "4"].forEach(n => log(dev, n, 30));
+  assert.equal(q.quickExerciseDone(dev), false, "séries feitas não encerram com drop pendente");
+  assert.deepEqual(labels(dev), ["Drop 1", "Rest pause 1"]);
+  // carga simples no passo do drop cai no Drop 1
+  assert.deepEqual(q.quickAssignEntries(dev, q.parseQuickEntries("20")).map(e => e.label), ["Drop 1"]);
+  assert.deepEqual(q.quickAssignEntries(dev, q.parseQuickEntries("drop 20")).map(e => e.label), ["Drop 1"]);
+  log(dev, "Drop 1", 20);
+  assert.deepEqual(labels(dev), ["Rest pause 1"]);
+  log(dev, "Rest pause 1", 30);
+  assert.equal(q.quickExerciseDone(dev), true);
+  // fala composta numa vez só: última série + drops
+  log(front, "1", 50); log(front, "2", 60);
+  const comp = q.quickAssignEntries(front, q.parseQuickEntries("70 drop 40 drop 20"));
+  assert.deepEqual(comp.map(e => e.label + ":" + e.load), ["3:70", "Drop 1:40", "Drop 2:20"], "label gravado é número puro");
+  // rest pause composto
+  ["1", "2", "3"].forEach(n => log(pant, n, 30));
+  const rp = q.quickAssignEntries(pant, q.parseQuickEntries("30 rest pause 30"));
+  assert.deepEqual(rp.map(e => e.label + ":" + e.load), ["4:30", "Rest pause 1:30"]);
+  // palavras por extenso e incompleto não inventa
+  assert.deepEqual(q.parseQuickEntries("setenta drop quarenta").map(e => e.load), [70, 40]);
+  assert.equal(q.parseQuickEntries("70 drop"), null, "drop sem carga não inventa");
+  assert.equal(q.parseQuickEntries("lixo"), null);
+  // sem duplicar: drop 1 antigo (minúsculo) já conta, próximo é Drop 2
+  const front2 = { name: "Elevação frontal 2", sets_reps: front.sets_reps, technique: front.technique };
+  log(front2, "1", 50); log(front2, "2", 60); log(front2, "3", 70); log(front2, "drop 1", 40);
+  assert.deepEqual(labels(front2), ["Drop 2"]);
+  assert.deepEqual(q.quickAssignEntries(front2, q.parseQuickEntries("drop 20")).map(e => e.label), ["Drop 2"]);
+  // sem técnica: termina nas séries (comportamento antigo intacto)
+  ["1", "2", "3"].forEach(n => log(plain, n, 12));
+  assert.equal(q.quickExerciseDone(plain), true);
+  // fiação: confirmação lista entradas, passo atual no painel, lote sequencial
+  assert.ok(app.includes("p.entries") && app.includes("esc(e.display||e.label)"), "confirmação lista tudo");
+  assert.ok(app.includes("ctx.stepLabel") && app.includes("Carga do "), "bolinha pede Drop/Rest pelo nome");
+  assert.ok(app.includes("entries.slice(idx)"), "mutante/erro mantém só o que falta, sem duplicar");
+  // round-trip (Akita): gravar os labels que o assign gerou fecha o
+  // exercício — "Série 3" gravado não era reconhecido e duplicava.
+  comp.forEach(e => log(front, e.label, e.load));
+  assert.equal(q.quickExerciseDone(front), true, "round-trip fecha sem duplicar");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"4x10",technique:"na série 4 drop set"}), ["drop"], "série 4 drop = 1 drop");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"4x10 (sem drop)",technique:""}), [], "sem drop não prescreve");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"4x10 + 0 drop",technique:""}), [], "+0 drop não inventa");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"4x10 + drop",technique:"drop + rest pause"}), ["drop","rest"], "técnica só no technique entra");
+  assert.ok(app.includes("if(quickLogSaving) return; // lote gravando"), "declinar não cancela lote");
+  assert.ok(app.includes('document.querySelector("#mutantConfirm")'), "mutante mantém saving, sem janela de duplicação");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10 + rest-pause",technique:""}), ["rest"], "rest-pause com hífen");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10, 2 drops",technique:""}), ["drop","drop"], "2 drops após 3x10");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10 + dois drops",technique:""}), ["drop","drop"], "dois drops por extenso");
+  assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10 +2drop",technique:""}), ["drop","drop"], "+2drop grudado");
+  assert.ok(index.includes("?v=pair50"), "cache pair50");
 });
 
 console.log(`\n${passed} passaram, ${failed} falharam`);
