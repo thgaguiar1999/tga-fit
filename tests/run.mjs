@@ -901,7 +901,7 @@ test("motion vanilla pair48: bezier, mola e NumberFlow sem React", () => {
   assert.ok(css.includes(".nf-col{display:inline-block;height:1em;overflow:hidden;vertical-align:top;line-height:1}"), "dígito rolando clipado");
   assert.ok(css.includes(".metric .nf span{font-size:inherit;color:inherit}"), "regressão 2026-12-31: dígito NumberFlow não encolhe pelo .metric span");
   assert.ok(css.includes(".metric .nf .nf-col{display:inline-block}"), "regressão 2026-12-31: colunas de dígito lado a lado, não empilhadas pelo .metric span display block");
-  assert.ok(app.includes('querySelectorAll("[data-count],[data-count-volume]")') && app.includes("rootMargin:"0px 0px -33% 0px""), "regressão 2026-12-31: contagem só anima quando o número entra na tela");
+  assert.ok(app.includes('querySelectorAll("[data-count],[data-count-volume]")') && app.includes('rootMargin:"0px 0px -33% 0px"'), "regressão 2026-12-31: contagem só anima quando o número entra na tela");
   assert.ok(css.includes(".bottom-nav.nav-spring .bottom-nav-indicator{transition:opacity 200ms}"), "CSS não briga com a mola");
   assert.ok(read("THIRD-PARTY.md").includes("MIT"), "licenças registradas");
   // nada de React/catálogo pesado no cliente
