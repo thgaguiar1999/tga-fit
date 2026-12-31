@@ -218,10 +218,10 @@ function animateIn(scope){
   // Reveal ao rolar (whileInView estilo Motion, Thiago 2026-12-29):
   // cartão/exercício abaixo da dobra entra subindo quando aparece,
   // em cascata curta. Acima da dobra mantém a cascata CSS de entrada.
-  // Trava de segurança: em 1,4s tudo aparece — nada fica escondido.
+  // Trava de segurança: só revela quem já está na tela; abaixo da dobra espera o scroll.
   if("IntersectionObserver" in window){
     const vh=window.innerHeight||800;
-    const targets=[...scope.querySelectorAll(".view>.card,.ex,.pr,.onboard-card,.ex-item")]
+    const targets=[...scope.querySelectorAll(".view>.card,.ex,.pr,.onboard-card,.ex-item,.library-list button,.next-ex-list button,.history-item")]
       .filter(el=>el.getBoundingClientRect().top>vh*0.92);
     if(targets.length){
       try{
@@ -233,7 +233,7 @@ function animateIn(scope){
         });
       },{threshold:.12,rootMargin:"0px 0px -6% 0px"});
       targets.forEach(el=>io.observe(el));
-      setTimeout(()=>{ targets.forEach(el=>el.classList.add("inview")); io.disconnect(); },1400);
+      setTimeout(()=>{ targets.forEach(el=>{ const r=el.getBoundingClientRect(); if(r.top<window.innerHeight&&r.bottom>0) el.classList.add("inview"); }); },8000);
       }catch(e){ targets.forEach(el=>el.classList.remove("reveal")); }
     }
   }
@@ -252,13 +252,19 @@ function animateIn(scope){
       io.observe(line);
     } else draw();
   });
+  // Pontos do gráfico e músculo: só quando aparecem na tela
+  // (Thiago, 2026-12-31: animação em todo o site só ao aparecer).
+  const whenVisible=(el,fn)=>{
+    if(!("IntersectionObserver" in window)){ fn(); return; }
+    const io=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting){ fn(); io.disconnect(); } }),{threshold:.25});
+    io.observe(el);
+  };
   scope.querySelectorAll(".chart-dot").forEach((d,i)=>{
-    try{ d.animate([{opacity:0,transform:"scale(.6)"},{opacity:1,transform:"scale(1)"}],
-      {duration:320,delay:240+Math.min(i*50,350),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){}
+    whenVisible(d,()=>{ try{ d.animate([{opacity:0,transform:"scale(.6)"},{opacity:1,transform:"scale(1)"}],
+      {duration:320,delay:240+Math.min(i*50,350),easing:"cubic-bezier(.32,.72,0,1)",fill:"backwards"}); }catch(e){} });
   });
-  // músculo principal acende
   scope.querySelectorAll(".bm-primary").forEach(p=>{
-    try{ p.animate([{opacity:.15},{opacity:1}],{duration:500,delay:120,easing:"cubic-bezier(.4,0,.2,1)",fill:"backwards"}); }catch(e){}
+    whenVisible(p,()=>{ try{ p.animate([{opacity:.15},{opacity:1}],{duration:500,delay:120,easing:"cubic-bezier(.4,0,.2,1)",fill:"backwards"}); }catch(e){} });
   });
 }
 let exercises=[], logs=[], workouts=[], user=null, tab="Resumo", calCursor=null, selectedDay=null, searchTerm="", nextExpanded=false;
@@ -1330,7 +1336,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair53" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair53" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair54" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair54" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -3169,7 +3175,7 @@ function render(){
     else countUp(el,Number(el.dataset.count),1600);
   };
   if("IntersectionObserver" in window && !REDUCED){
-    const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ runCount(e.target); io.unobserve(e.target); } }),{threshold:.4});
+    const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ runCount(e.target); io.unobserve(e.target); } }),{threshold:.25});
     countEls.forEach(el=>io.observe(el));
   } else countEls.forEach(runCount);
   animateIn(app);
