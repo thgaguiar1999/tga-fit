@@ -1422,11 +1422,12 @@ body.quick-kb-short .quick-mini-tabs,body.quick-kb-short .quick-log-status{displ
    --nav-pos, transição CSS sai do caminho só durante a mola. */
 .nf{display:inline-flex;font-variant-numeric:tabular-nums;line-height:1}
 /* Bug 2026-12-31: .metric span{font-size:12px} encolhia os dígitos do NumberFlow (16 virava 1 sobre 6). Dígito herda o tamanho da métrica. */
-.metric .nf{display:flex;justify-content:center}
+.volume-metrics .metric{text-align:center}
+.metric .nf{display:flex;justify-content:center;height:1em;overflow:hidden}
 .metric .nf span{font-size:inherit;color:inherit}
 .metric .nf .nf-col{display:inline-block}
 .metric .nf .nf-strip{display:flex}
-.nf-col{display:inline-block;height:1em;overflow:hidden}
+.nf-col{display:inline-block;height:1em;overflow:hidden;vertical-align:top;line-height:1}
 .nf-strip{display:flex;flex-direction:column;will-change:transform}
 .nf-digit{display:block;height:1em;line-height:1;text-align:center}
 .bottom-nav.nav-spring .bottom-nav-indicator{transition:opacity 200ms}
