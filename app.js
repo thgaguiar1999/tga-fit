@@ -193,7 +193,7 @@ document.addEventListener("pointerdown",e=>{
 document.addEventListener("click",e=>{if(trophySuppressClick&&e.target.closest&&e.target.closest("[data-trophy]")){e.preventDefault();e.stopPropagation();}},true);
 document.addEventListener("contextmenu",e=>{if(e.target.closest&&e.target.closest("[data-trophy]"))e.preventDefault();});
 
-function countUp(el,target,dur=1150,fmt){
+function countUp(el,target,dur=1600,fmt){
   if(!el) return;
   const format=fmt||(v=>String(Math.round(v)));
   if(REDUCED || !target){ el.textContent=format(target); return; }
@@ -1330,7 +1330,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair52" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair52" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair53" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair53" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -3160,8 +3160,18 @@ function render(){
     : tab==="Recordes" ? renderRecordes()
     : renderWorkout(tab);
   const view=app.querySelector(".view"); if(view && dir && !detail) view.dataset.dir=dir;
-  app.querySelectorAll("[data-count]").forEach(el=>countUp(el,Number(el.dataset.count)));
-  app.querySelectorAll("[data-count-volume]").forEach(el=>countUp(el,Number(el.dataset.countVolume),800,v=>fmtVolume(v)));
+  // Animação só quando o número entra na tela (Thiago, 2026-12-31:
+  // contando no render, abaixo da dobra, ele nunca via rolar).
+  const countEls=[...app.querySelectorAll("[data-count],[data-count-volume]")];
+  const runCount=el=>{
+    if(el.dataset.countDone) return; el.dataset.countDone="1";
+    if(el.hasAttribute("data-count-volume")) countUp(el,Number(el.dataset.countVolume),1600,v=>fmtVolume(v));
+    else countUp(el,Number(el.dataset.count),1600);
+  };
+  if("IntersectionObserver" in window && !REDUCED){
+    const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ runCount(e.target); io.unobserve(e.target); } }),{threshold:.4});
+    countEls.forEach(el=>io.observe(el));
+  } else countEls.forEach(runCount);
   animateIn(app);
   app.querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));
   app.querySelectorAll("[data-go-screen]").forEach(b=>b.addEventListener("click",()=>goTo(b.dataset.goScreen)));

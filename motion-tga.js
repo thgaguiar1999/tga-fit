@@ -141,13 +141,13 @@
       col.className = "nf-col"; col.setAttribute("aria-hidden", "true");
       var strip = document.createElement("span");
       strip.className = "nf-strip";
-      for (var n = 0; n <= 9; n++) {
+      for (var n = 0; n <= 19; n++) {
         var s = document.createElement("span");
-        s.className = "nf-digit"; s.textContent = String(n);
+        s.className = "nf-digit"; s.textContent = String(n % 10);
         strip.appendChild(s);
       }
       col.appendChild(strip); el.appendChild(col);
-      return { strip: strip, digit: Number(d), delay: i * 55 };
+      return { strip: strip, digit: Number(d) + 10, delay: i * 120 };
     });
     // dois frames: strip nasce em 0, depois rola com easing da casa
     requestAnimationFrame(function () {
