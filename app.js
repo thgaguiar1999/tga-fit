@@ -212,6 +212,18 @@ function countUp(el,target,dur=1600,fmt){
 // Sem View Transitions: o snapshot de tela inteira custava um frame inteiro
 // no iPhone e, somado à cascata, virava o "segundo balanço"/mini travada.
 function transitionTo(fn){ fn(); }
+// Fim da página (Thiago, 2026-12-31): elemento no rodapé nunca passa
+// de 1/3 da tela; se a página acabou e ele está visível, anima mesmo assim.
+// Topo já visível anima na entrada, como sempre.
+function atPageBottomVisible(el){
+  const r=el.getBoundingClientRect(), doc=document.documentElement;
+  const nearBottom=window.scrollY+window.innerHeight>=doc.scrollHeight-8;
+  return nearBottom&&r.top<window.innerHeight&&r.bottom>0;
+}
+function bottomFallback(el,fn){
+  const iv=setInterval(()=>{ if(!el.isConnected){clearInterval(iv);return;} if(atPageBottomVisible(el)){clearInterval(iv);fn();} },500);
+  setTimeout(()=>clearInterval(iv),30000);
+}
 // WAAPI: cascata visível dos cartões/itens da tela que acabou de renderizar.
 function animateIn(scope){
   if(REDUCED || !scope || !scope.querySelectorAll) return;
@@ -233,7 +245,7 @@ function animateIn(scope){
         });
       },{threshold:0,rootMargin:"0px 0px -33% 0px"});
       targets.forEach(el=>io.observe(el));
-      setTimeout(()=>{ targets.forEach(el=>{ const r=el.getBoundingClientRect(); if(r.top<window.innerHeight&&r.bottom>0) el.classList.add("inview"); }); },8000);
+      targets.forEach(el=>bottomFallback(el,()=>el.classList.add("inview")));
       }catch(e){ targets.forEach(el=>el.classList.remove("reveal")); }
     }
   }
@@ -256,8 +268,9 @@ function animateIn(scope){
   // (Thiago, 2026-12-31: animação em todo o site só ao aparecer).
   const whenVisible=(el,fn)=>{
     if(!("IntersectionObserver" in window)){ fn(); return; }
-    const io=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting){ fn(); io.disconnect(); } }),{threshold:0,rootMargin:"0px 0px -33% 0px"});
-    io.observe(el);
+    let done=false; const run=()=>{ if(done) return; done=true; fn(); };
+    const io=new IntersectionObserver(es=>es.forEach(en=>{ if(en.isIntersecting){ run(); io.disconnect(); } }),{threshold:0,rootMargin:"0px 0px -33% 0px"});
+    io.observe(el); bottomFallback(el,run);
   };
   scope.querySelectorAll(".chart-dot").forEach((d,i)=>{
     whenVisible(d,()=>{ try{ d.animate([{opacity:0,transform:"scale(.6)"},{opacity:1,transform:"scale(1)"}],
@@ -1336,7 +1349,7 @@ function renderDrawer(){
      <div class="sub">${user?esc(user.email||"Sua conta"):"v3.0"}</div></div>
      <button id="drawerClose" class="icon-btn drawer-x" type="button" aria-label="Fechar menu">×</button>
    </div>
-   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair55" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair55" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
+   <button class="drawer-item drawer-claude-key drawer-claude-whatsapp${aiState.connected?" is-connected":""}" id="drawerApiKeys" type="button" aria-label="${esc(aiState.sub?aiState.label+". "+aiState.sub:aiState.label)}"><span class="drawer-ico drawer-ico-duo" aria-hidden="true"><img class="ico-muse" src="muse-icon.svg?v=pair56" alt=""><img class="ico-whatsapp" src="whatsapp-icon.svg?v=pair56" alt=""></span><span class="drawer-label">${esc(aiState.label)}${aiState.sub?`<small>${esc(aiState.sub)}</small>`:""}</span><span class="drawer-chev">›</span></button>
    <nav class="drawer-nav" aria-label="Menu principal">
      ${items.map(([key,label,icon])=>`<button class="drawer-item ${tab===key&&!detailExercise?"active":""}" data-go="${key}" type="button"><span class="drawer-ico">${icon}</span><span class="drawer-label">${label}${workouts.find(w=>w.letter===key)?`<small>${esc(workouts.find(w=>w.letter===key).focus||"")}</small>`:""}</span><span class="drawer-chev">›</span></button>`).join("")}
    </nav>
@@ -3176,7 +3189,7 @@ function render(){
   };
   if("IntersectionObserver" in window && !REDUCED){
     const io=new IntersectionObserver(es=>es.forEach(e=>{ if(e.isIntersecting){ runCount(e.target); io.unobserve(e.target); } }),{threshold:0,rootMargin:"0px 0px -33% 0px"});
-    countEls.forEach(el=>io.observe(el));
+    countEls.forEach(el=>{ io.observe(el); bottomFallback(el,()=>runCount(el)); });
   } else countEls.forEach(runCount);
   animateIn(app);
   app.querySelectorAll("[data-open-ex]").forEach(b=>b.addEventListener("click",()=>openExercise(b.dataset.openEx)));

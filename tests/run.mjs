@@ -401,7 +401,7 @@ test("cabeçalho: TGA FIT Archivo Black branco/cobalto margeado esquerda, sem s�
   assert.ok(css.includes("@keyframes brand-rise") && css.includes("translateY(16px)") && css.includes("brand-shine") && appJs.includes("<i>T</i><i>G</i><i>A</i>") && css.includes("prefers-reduced-motion:reduce"), "margeado esquerda, não centralizado");
   assert.ok(/\.brand\{[^}]*color:var\(--ink\)/.test(css), "TGA branco no escuro");
   assert.ok(css.includes('.brand span{color:#1763ff}'), "FIT cobalto");
-  assert.ok(html.includes('?v=pair55'), "cache pair55");
+  assert.ok(html.includes('?v=pair56'), "cache pair56");
 });
 
 test("motion site inteiro: telas/cards/listas/drawer/modal um movimento sem bounce", () => {
@@ -508,7 +508,7 @@ test("anti-slop: skills novas aplicadas sem redesenhar (2026-12-28)", () => {
   assert.ok(css.includes("grid-template-columns:repeat(7,minmax(0,1fr))"), "Hallmark: grades minmax");
   assert.ok(css.includes(".bm-kicker,.chart-chip small"), "sem eyebrow caixa-alta");
   assert.ok(css.includes("max-width:65ch"), "texto até 65ch");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
 });
 
 test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
@@ -519,7 +519,7 @@ test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
   assert.ok(css.includes(".sheet{padding-bottom:calc(16px + var(--kb))}"), "modal acima do teclado");
   assert.ok(app.includes('document.addEventListener("focusin"'), "focusin em todo campo");
   assert.ok(app.includes("visualViewport"), "mede teclado pelo visualViewport");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
   // Unidade: lógica de rolagem extraída do app, com teclado aberto/fechado.
   const src = app.slice(app.indexOf("function isEditableField"),
     app.indexOf("function scheduleFieldVisible"));
@@ -556,7 +556,7 @@ test("regressão: campo focado rola para cima do teclado (2026-12-28)", () => {
 
 test("motivacional: frase rotativa sob o calendário, sem citação antiga (2026-12-28)", () => {
   const html = read("index.html"), css = read("styles.css");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
   // Citações removidas, sem simples troca de palavra.
   assert.ok(!/ofensiva/i.test(app), "sem citação no app");
   assert.ok(!app.includes("semanas de constância"), "sem renomear métrica");
@@ -598,7 +598,7 @@ test("diretrizes design X: escala, sem cápsula geral, sem glow (2026-12-28)", (
   assert.ok(block.includes(".tab.active{font-weight:800;text-decoration:underline"), "estado não só cor");
   assert.ok(block.includes("width:36px;height:36px"), "ícone padronizado");
   assert.ok(design.includes("Cantos arredondados"), "regras no DESIGN.md");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
 });
 
 test("técnica 3/7: definição simples e correta", () => {
@@ -620,7 +620,7 @@ test("conexão ética: Muse direto hoje, outras IA copiar/colar", () => {
 
 test("botão Muse via WhatsApp: ícones menores SVG sólido cobalto, formas oficiais separadas, abre fluxo existente", () => {
   const css = read("styles.css");
-  assert.ok(app.includes('drawer-claude-whatsapp') && app.includes('src="muse-icon.svg?v=pair55"') && app.includes('src="whatsapp-icon.svg?v=pair55"'), "ícones Muse+WhatsApp cache pair48");
+  assert.ok(app.includes('drawer-claude-whatsapp') && app.includes('src="muse-icon.svg?v=pair56"') && app.includes('src="whatsapp-icon.svg?v=pair56"'), "ícones Muse+WhatsApp cache pair48");
   const museSvg=read("muse-icon.svg"), whatsSvg=read("whatsapp-icon.svg");
   assert.ok(museSvg.includes('fill="#1763FF"') && whatsSvg.includes('fill="#1763FF"'), "SVG cor sólida cobalto da casa");
   assert.ok(!/gradient/i.test(museSvg+whatsSvg) && !whatsSvg.includes("#60D669") && !museSvg.includes("#0082FB"), "sem gradiente nem cor fora do design");
@@ -668,7 +668,7 @@ test("barra inferior flutuante: ordem, deslizar acende, some na interação", ()
   assert.ok(html.includes("<span>Início</span>") && !html.includes("<span>Resumo</span>"), "Resumo renomeado Início");
   assert.ok(app.includes("function renderTreinos()") && app.includes("Próximo sugerido") && app.includes("workout-card${sug?"), "todos treinos, próximo destacado");
   assert.ok(app.includes('aria-current","page"'), "estado acessível, não só cor");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
 });
 
 test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou outro", () => {
@@ -731,7 +731,7 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
   assert.ok(css.includes("body.drawer-open .quick-log"), "some com drawer");
   assert.ok(css.includes("body.quick-typing .quick-log-panel"), "acima do teclado");
   assert.ok(app.includes('classList.toggle("kb-open", kb>0)'), "classe do teclado");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
   // Campo da carga editável de novo (Thiago, 2026-12-28, última do dia):
   // ditado cai no input, tocar abre teclado com painel acima dele
   // (kb-open + max-height), OK/Enter vai para a confirmação ✓/✕, e o
@@ -795,7 +795,7 @@ test("bolinha lateral: voz/texto, confirmação ✓/✕, iniciar sugerido ou out
 test("transcrição servidor Groq: MediaRecorder + fallback navegador (pair43)", () => {
   const html = read("index.html");
   const fn = read("supabase/functions/tga-transcribe/index.ts");
-  assert.ok(html.includes("?v=pair55"), "cache pair55");
+  assert.ok(html.includes("?v=pair56"), "cache pair56");
   // cliente: segurar grava (iOS audio/mp4), soltar envia pra função
   assert.ok(app.includes("new MediaRecorder(stream"), "segurar grava MediaRecorder");
   assert.ok(app.includes('"audio/mp4"') && app.includes("MediaRecorder.isTypeSupported"), "iOS audio/mp4 primeiro");
@@ -896,7 +896,7 @@ test("motion vanilla pair48: bezier, mola e NumberFlow sem React", () => {
   assert.ok(app.includes("window.TGAMotion.EASE.enter"), "volume com bezier da casa");
   assert.ok(app.includes("function bottomNavSpringTo(nav,idx)"), "mola do indicador");
   assert.ok(app.includes("stiffness:330, damping:25"), "mola firme, sem balanço exagerado");
-  assert.ok(index.includes('src="motion-tga.js?v=pair55"'), "motion carregado antes do app");
+  assert.ok(index.includes('src="motion-tga.js?v=pair56"'), "motion carregado antes do app");
   assert.ok(index.indexOf("motion-tga.js") < index.indexOf("app.js"), "ordem de carga");
   assert.ok(css.includes(".nf-col{display:inline-block;height:1em;overflow:hidden;vertical-align:top;line-height:1}"), "dígito rolando clipado");
   assert.ok(css.includes(".metric .nf span{font-size:inherit;color:inherit}"), "regressão 2026-12-31: dígito NumberFlow não encolhe pelo .metric span");
@@ -925,7 +925,7 @@ test("pair48: barra sem tremida + motion ampliado clean", () => {
   assert.ok(app.includes('el.classList.remove("reveal")'), "IO falhando não esconde conteúdo");
   assert.ok(css.includes(".top .sub{color:var(--muted)}"), "v3.0 legível no claro");
 
-  assert.ok(index.includes("?v=pair55"), "cache pair55");
+  assert.ok(index.includes("?v=pair56"), "cache pair56");
 });
 
 
@@ -1003,7 +1003,7 @@ test("pair49 regressão bolinha: drop/strip/rest pause após séries, fala compo
   assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10, 2 drops",technique:""}), ["drop","drop"], "2 drops após 3x10");
   assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10 + dois drops",technique:""}), ["drop","drop"], "dois drops por extenso");
   assert.deepEqual(q.quickTechniqueSteps({sets_reps:"3x10 +2drop",technique:""}), ["drop","drop"], "+2drop grudado");
-  assert.ok(index.includes("?v=pair55"), "cache pair55");
+  assert.ok(index.includes("?v=pair56"), "cache pair56");
 });
 
 console.log(`\n${passed} passaram, ${failed} falharam`);
