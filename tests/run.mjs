@@ -1006,5 +1006,56 @@ test("pair49 regressão bolinha: drop/strip/rest pause após séries, fala compo
   assert.ok(index.includes("?v=pair56"), "cache pair56");
 });
 
+// ---------- Comportamental: animação só ao aparecer (2026-12-31) ----------
+// Método aprovado por Thiago (veio do PECLAT): conferir texto de CSS prova
+// que a regra foi escrita, não que a animação aconteceu na hora certa.
+// Aqui roda o animateIn de verdade com IO/DOM falsos e relógio controlado.
+test("comportamental: reveal espera passar de 1/3, fim da página revela", () => {
+  const app = read("app.js");
+  const start = app.indexOf("function atPageBottomVisible");
+  const end = app.indexOf("let exercises=[]");
+  assert.ok(start > 0 && end > start, "trecho de animação localizado");
+  const code = app.slice(start, end);
+  // DOM falso mínimo
+  const mkEl = (top) => {
+    const classes = new Set();
+    return { top, style: {}, isConnected: true,
+      classList: { add: c => classes.add(c), remove: c => classes.delete(c), contains: c => classes.has(c) },
+      getBoundingClientRect() { return { top: this.top, bottom: this.top + 100 }; },
+      animate() { this.animated = true; } };
+  };
+  const card = mkEl(1500); // abaixo da dobra
+  const scope = { querySelectorAll: (sel) =>
+    sel.includes(".view>.card") ? [card] : [] };
+  let ioCb = null, ioOpts = null; const observed = [];
+  class FakeIO { constructor(cb, opts) { ioCb = cb; ioOpts = opts; }
+    observe(el) { observed.push(el); } unobserve() {} disconnect() {} }
+  const intervals = [];
+  const fakeWindow = { innerHeight: 900, scrollY: 0, IntersectionObserver: FakeIO };
+  const fakeDoc = { documentElement: { scrollHeight: 5000 } };
+  const fn = new Function("window", "document", "IntersectionObserver",
+    "setInterval", "clearInterval", "setTimeout", "REDUCED",
+    code + "; return { animateIn, atPageBottomVisible };");
+  const api = fn(fakeWindow, fakeDoc, FakeIO,
+    (cb) => { intervals.push(cb); return intervals.length; },
+    () => {}, () => {}, false);
+  api.animateIn(scope);
+  assert.equal(ioOpts.rootMargin, "0px 0px -33% 0px", "dispara só após 1/3 da tela");
+  assert.ok(card.classList.contains("reveal"), "abaixo da dobra nasce aguardando");
+  assert.ok(!card.classList.contains("inview"), "antes de intersectar, sem animar");
+  // relógio anda, página não acabou: continua esperando
+  intervals.forEach(cb => cb());
+  assert.ok(!card.classList.contains("inview"), "timeout não revela abaixo da dobra");
+  // intersectou (passou de 1/3): anima
+  ioCb([{ isIntersecting: true, target: card }]);
+  assert.ok(card.classList.contains("inview"), "ao intersectar, anima");
+  // fim da página: elemento visível no rodapé revela pelo fallback
+  const foot = mkEl(800);
+  fakeWindow.scrollY = 4100; // 4100+900 = 5000 = fim
+  assert.ok(api.atPageBottomVisible(foot), "rodapé visível no fim da página");
+  fakeWindow.scrollY = 0;
+  assert.ok(!api.atPageBottomVisible(foot), "fora do fim, fallback não dispara");
+});
+
 console.log(`\n${passed} passaram, ${failed} falharam`);
 process.exit(failed ? 1 : 0);
